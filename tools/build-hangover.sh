@@ -83,11 +83,27 @@ if [ ! -f "$CACHE/wine-dist/.done" ]; then
   export PATH="$TOOLCHAIN/bin:$PATH"
   export CC=aarch64-linux-android26-clang CXX=aarch64-linux-android26-clang++
   export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
+  # Cross-compile wine membutuhkan wine tools bawaan host (makedep dll.):
+  # 1) build native (x86_64) tool deps, 2) cross configure dengan --with-wine-tools.
+  if [ ! -f "$CACHE/wine-tools/.done" ]; then
+    mkdir -p "$CACHE/wine-tools"
+    ( cd "$CACHE/wine-tools"
+      unset CC CXX AR RANLIB LD STRIP
+      "$CACHE/hangover/wine/configure" --prefix="$CACHE/wine-dist" \
+        --without-x --without-freetype --without-fontconfig \
+        --without-cups --without-dbus --without-pulse \
+        --without-gstreamer --without-oss --without-mingw \
+        --disable-tests
+      make -j"$(nproc)" __tooldeps__
+    )
+    touch "$CACHE/wine-tools/.done"
+  fi
   mkdir -p "$CACHE/wine-build"
   ( cd "$CACHE/wine-build"
     "$CACHE/hangover/wine/configure" \
       --prefix="$CACHE/wine-dist" \
       --host=aarch64-linux-android \
+      --with-wine-tools="$CACHE/wine-tools" \
       --without-x --without-freetype --without-fontconfig \
       --without-cups --without-dbus --without-pulse \
       --without-gstreamer --without-oss --without-mingw \

@@ -81,6 +81,7 @@ jobs:
 
       - name: Build Hangover (Wine bionic) + Box64
         run: |
+          set -o pipefail
           bash -x tools/build-hangover.sh 2>&1 | tee hangover-build.log
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
