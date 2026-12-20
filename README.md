@@ -2,22 +2,24 @@
 
 [![Build APK](https://github.com/MoonVibes0012/ExeStart/actions/workflows/android.yml/badge.svg)](https://github.com/MoonVibes0012/ExeStart/actions/workflows/android.yml)
 ![platform](https://img.shields.io/badge/platform-Android%208%2B%20%28arm64%29-4ba3a3)
-![status](https://img.shields.io/badge/status-rev%20A--debug-8a93a4)
+![status](https://img.shields.io/badge/status-rev%20B--debug-4ba3a3)
 ![license](https://img.shields.io/badge/license-MIT%20%2B%20LGPL--2.1--2.1-8a93a4)
 
 Run Windows `.exe` files on Android — **no VM, no proot container, no QEMU emulator, no root.**
 
 ## Status
 
-**rev A — design final, implementation in progress.** Debug builds are produced by GitHub Actions (no laptop needed). The rev A APK ships the UI shell + JNI bridge; the Wine runtime (Hangover bionic + Box64) is built separately by CI and bundled when its build succeeds — otherwise the APK falls back to no-wine mode and fails gracefully (toast `exit 127`) at Start.
+**rev B (2026-12-21) — in progress.** Debug builds are produced by GitHub Actions (no laptop needed). The rev B APK ships the UI shell + **Rust JNI cdylib** + **virtual controller overlay**; the Wine runtime (Hangover bionic + Box64) is built separately by CI and bundled when its build succeeds — otherwise the APK falls back to no-wine mode and fails gracefully (toast `exit 127`) at Start.
 
-## Features (rev A)
+## Features (rev B)
 
 - **Home / file list** — import `.exe` via the system file picker (SAF, no storage permission)
 - **PE validator** — architecture detection (PE32 / PE32+) at import; unsupported archs are rejected with `PE invalid · arch unsupported`
 - **Config / Launch** — per-file arguments, default Wine prefix, display mode
 - **Running / Log** — live stdout/stderr streaming from `fork/execve wine64` via pipes, autoscroll, copy/clear log
 - **Error surfaces** — toast for recoverable failures, modal for fatal ones, both with exit codes
+- **Virtual controller (rev B)** — on-screen Xbox/PS/Switch/Generic overlay, layout editor, presets, opacity/scale/haptics; mapping contract frozen for Wine XInput (rev C) — see `docs/VIRTUAL_CONTROLLER.md`
+- **Rust JNI (rev B)** — PE validator (extended: DLL/.NET/anti-cheat/GUI detect + warnings), log parser, state machine, gamepad queue; see `docs/RUST_MIGRATION_BENCH.md`
 - **Settings** — prefix root, runtime info (Wine 10.x bionic · Box64 0.3.8), appearance
 
 ## Architecture
