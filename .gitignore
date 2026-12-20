@@ -18,3 +18,4 @@ keystore.properties
 tools/.cache/
 app/.cxx/
 .cxx/
+native/rust/target/

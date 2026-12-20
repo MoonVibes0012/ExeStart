@@ -1,0 +1,7 @@
+[target.aarch64-linux-android]
+# Linker dari NDK r27c (PATH harus memuat toolchain bin).
+linker = "aarch64-linux-android26-clang"
+
+[build]
+# build tanpa incremental (hemat disk sandbox)
+incremental = false
