@@ -57,7 +57,7 @@ if [ ! -f "$CACHE/box64/.done" ]; then
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
     -DARM_DYNAREC=ON -DANDROID_ARM_MODE=arm \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS="-Wl,-soname,libbox64.so"
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS="-DTERMUX -Wl,-soname,libbox64.so"
   cmake --build "$CACHE/box64/build-android" -j"$(nproc)" --target box64
   cp "$CACHE/box64/build-android/box64" "$JNILIBS/libbox64.so"
   touch "$CACHE/box64/.done"
