@@ -1,0 +1,12 @@
+# INCONSISTENCY_LOG — ExeStart
+
+Log inkonsistensi lintas dokumen/kode (bukan bug runtime — itu BUG_HUNT_LOG).
+Format: `INC-xx · lokasi · inkonsistensi · resolusi · status`.
+
+| ID | Lokasi | Inkonsistensi | Resolusi | Status |
+|---|---|---|---|---|
+| INC-01 | docs/DESIGN.md vs app/build.gradle.kts | DESIGN menyebut "minSdk 28" padahal build sudah `minSdk = 26` sejak BH-06 | DESIGN ditandai historis rev A awal; referensi kebenaran = `app/build.gradle.kts` + docs/ANDROID8_COMPAT.md | ✅ documented rev A |
+| INC-02 | HANDOFF.md "UI 6 panel" vs MainActivity.kt | HANDOFF klaim 6 panel, tapi panel SETTINGS tidak ada implementasinya (komentar `PANEL 6: SETTINGS (overflow)` hanya berisi onBackPressed) | Rev B: Settings panel diimplementasi (title-bar + ui/SettingsSections.kt) + section Controller | ✅ fixed rev B |
+| INC-03 | PeValidatorTest.kt vs PeValidator.kt | Test hanya menguji `FakeResult` (duplikat logika), bukan kontrak JNI native — memberi rasa aman palsu | Rev B: validator pindah ke Rust dengan unit test host penuh (`native/rust` cargo test) + test JVM kontrak mapping tetap; FakeResult dihapus | ✅ fixed rev B |
+| INC-04 | docs/optimization_cycles.md vs AGENTS_GUIDE | optimization_cycles menyebut "Prefix Rencana A (runtime init) · APK −5 MB" tapi tidak ada penjelasan Rencana B di mana pun | Ditambahkan catatan di docs/WINE_ANDROID8_MIGRATION.md §1 (APK rev B tetap no-wine; prefix strategy tidak berubah) | ✅ documented rev B |
+| INC-05 | BUILD_GITHUB.md | Sebut artifact `exestart-debug-apk-with-wine` sebagai opsi utama, padahal sejak rev A selalu no-wine | BUILD_GITHUB.md direvisi rev B (nama artifact aktual + eksperimental wine-experimental bila ada) | ✅ fixed rev B |
