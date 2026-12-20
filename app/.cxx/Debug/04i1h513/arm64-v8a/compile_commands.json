@@ -1,0 +1,7 @@
+[
+{
+  "directory": "/home/user/Dola/chats/38418795559489041/exestart/app/.cxx/Debug/04i1h513/arm64-v8a",
+  "command": "/home/user/android-sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android28 --sysroot=/home/user/android-sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dexestart_jni_EXPORTS -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -fno-limit-debug-info  -fPIC -o CMakeFiles/exestart_jni.dir/src/exestart_jni.c.o -c /home/user/Dola/chats/38418795559489041/exestart/native/src/exestart_jni.c",
+  "file": "/home/user/Dola/chats/38418795559489041/exestart/native/src/exestart_jni.c"
+}
+]

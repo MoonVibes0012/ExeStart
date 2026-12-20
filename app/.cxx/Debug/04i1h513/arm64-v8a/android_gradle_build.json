@@ -1,0 +1,38 @@
+{
+  "buildFiles": [
+    "/home/user/Dola/chats/38418795559489041/exestart/native/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/home/user/android-sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/user/Dola/chats/38418795559489041/exestart/app/.cxx/Debug/04i1h513/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/home/user/android-sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/user/Dola/chats/38418795559489041/exestart/app/.cxx/Debug/04i1h513/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "exestart_jni::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "exestart_jni",
+      "output": "/home/user/Dola/chats/38418795559489041/exestart/app/build/intermediates/cxx/Debug/04i1h513/obj/arm64-v8a/libexestart_jni.so",
+      "runtimeFiles": []
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/home/user/android-sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/home/user/android-sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [
+    "c"
+  ],
+  "cppFileExtensions": []
+}
