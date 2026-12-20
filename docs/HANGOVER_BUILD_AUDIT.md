@@ -4,7 +4,7 @@ Auditor: automated agent · Target: `tools/build-hangover.sh` (ditulis di sandbo
 
 ## Verdict
 Script asli **tidak akan pernah bisa jalan** (bug fatal). Telah ditulis ulang. Hasil rev A yang realistis:
-- **Stage box64 (bionic via NDK)** — sangat layak (high confidence), menghasilkan `libbox64.so`.
+- **Stage box64 (bionic via NDK)** — **terverifikasi sukses build lokal** (patch posix_spawn + ANDROID/TERMUX CMake options; hasil 20 MB stripped, AArch64, NEEDED: libc/libm/libdl).
 - **Stage wine bionic (arm64ec)** — **eksperimental**. Branch arm64ec Hangover resminya menarget Linux glibc; build bionic Android via NDK autoconf memakai dukungan `--host=aarch64-linux-android` upstream Wine, dengan banyak `--without-*`. Probabilitas sukses pertama kali rendah → workflow memakai fallback **no-wine APK** (desain rev A: exit 127 di Start, UI tetap utuh).
 
 ## Bugs ditemukan di script asli
