@@ -175,11 +175,12 @@ kriteria keluar eksplisit — jangan menggabung opsi dalam 1 iterasi CI.
 | Wine iter 2 (32-bit tools) | ✅ dieksekusi ❌ hasil | CI run 4 | `Cannot build a 32-bit program` |
 | Wine iter 3 (posix_spawnp) | ✅ dieksekusi ❌ hasil | CI run 5 (50661915378) | `posix_spawnp undeclared` |
 | Shim posix_spawn (opsi A) | ✅ kode + compile-check API 26 | rev B | `compat/posix_spawnp_shim.c`; runtime belum diuji |
-| Skip wine-tools (opsi C) | ✅ dieksekusi | rev B CI | `--without-wine-tools` bukan flag valid → error terdokumentasi |
-| Wine API 28 (opsi B) | ⏳ | rev B CI | lihat run terbaru; hasil diupdate di sini |
+| Skip wine-tools (opsi C) | ✅ dieksekusi | rev B CI run 50675275780 | `--without-wine-tools` dieksekusi saat wine-tools gagal; flag tidak valid (dokumentasi) |
+| Wine API 28 (opsi B) | ⏳ re-run | rev B CI run 50675999221 | iter 1 (50675275780) gagal instan: BH-17 (rm -rf $CACHE) + path arg salah → diperbaiki, iter 2 berjalan |
 | `-DTERMUX` inventaris (opsi D) | ✅ | rev B | Wine tanpa guard TERMUX — inventaris error di CI log |
 | Prebuilt (opsi E) | ❌ tidak dipakai | — | alasan lisensi/bionic §3.E |
-| Box64 BOX32 (PE32 jalur) | ⏳ | rev B CI | `-DBOX32=ON` eksperimental |
+| Box64 BOX32 (PE32 jalur) | ❌ iter 1 | rev B CI 50675275780 | `-DBOX32=ON` compile gagal ±1,5 menit di v0.3.8 bionic; non-fatal; log di wine-status/box64-box32-configure.log |
+| wine-tools host | ✅ OK 37 s | rev B CI 50675275780 | `make __tooldeps__` host sukses (bukti rev A error 32-bit tidak muncul di runner ubuntu-latest) |
 | libwine64.so di APK | ❌ belum | — | sampai opsinya membuang .so valid |
 
 ## 5. Perintah build Wine (referensi — pin, env, error & solusi)
