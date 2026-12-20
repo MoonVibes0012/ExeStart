@@ -87,7 +87,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/exestart-hangover
-          key: exestart-hangover-${{ env.PIN_HANGOVER }}-${{ env.PIN_WINE }}-${{ env.PIN_BOX64 }}
+          key: exestart-hangover-v2-${{ env.PIN_HANGOVER }}-${{ env.PIN_WINE }}-${{ env.PIN_BOX64 }}
           restore-keys: exestart-hangover-
 
       - name: Build Hangover (Wine bionic eksperimen rev B) + Box64

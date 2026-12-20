@@ -70,6 +70,17 @@ if [ ! -f "$CACHE/box64/.done" ]; then
   touch "$CACHE/box64/.done"
 fi
 
+# Rehydrasi jniLibs dari build tree cache (cache hanya menyimpan $CACHE dir — BH-16)
+if [ -f "$CACHE/box64/.done" ] && [ ! -f "$JNILIBS/libbox64.so" ]; then
+  if [ -f "$CACHE/box64/build-android/box64" ]; then
+    "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded -o "$JNILIBS/libbox64.so" "$CACHE/box64/build-android/box64"
+    echo "  libbox64.so direhidrasi dari cache build tree"
+  else
+    rm -f "$CACHE/box64/.done"
+    echo "  build tree box64 tidak ada di cache → marker dihapus, rebuild di run berikut"
+  fi
+fi
+
 echo "[1b/4] box64 BOX32=ON (PE32/box86 jalur — EKSPERIMENTAL, stage terpisah; gagal ≠ fatal)"
 if [ ! -f "$CACHE/box64-box32/.done" ] && [ -f "$CACHE/box64/.done" ]; then
   if cmake -S "$CACHE/box64" -B "$CACHE/box64/build-android-box32" -G Ninja \
@@ -89,6 +100,14 @@ if [ ! -f "$CACHE/box64-box32/.done" ] && [ -f "$CACHE/box64/.done" ]; then
       || echo "  box64 BOX32: build OK tapi strip gagal — dilewati (tidak fatal)"
   else
     echo "  box64 BOX32=ON gagal (rev B v0.3.8 mungkin belum siap bionic) — log: $CACHE/wine-status/box64-box32-configure.log"
+  fi
+fi
+
+if [ -f "$CACHE/box64-box32/.done" ] && [ ! -f "$JNILIBS/libbox64-32.so" ]; then
+  if [ -f "$CACHE/box64/build-android-box32/box64" ]; then
+    "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded -o "$JNILIBS/libbox64-32.so" "$CACHE/box64/build-android-box32/box64"
+  else
+    rm -f "$CACHE/box64-box32/.done"
   fi
 fi
 
@@ -165,13 +184,13 @@ fi
 if [ ! -f "$CACHE/wine-tools/.done" ]; then
   echo "  wine-tools tidak tersedia → EXP no-wine-tools (dokumentasi flag tidak valid)"
   run_exp "wine-no-wine-tools-flag" bash -c '
-      cd "$0" && unset CC CXX AR RANLIB LD STRIP
+      cd "$0/wine-build" && unset CC CXX AR RANLIB LD STRIP
       export CC=aarch64-linux-android28-clang
-      "$1/hangover/wine/configure" --prefix="$1/wine-dist" \
+      "$0/hangover/wine/configure" --prefix="$0/wine-dist" \
         --host=aarch64-linux-android \
         --without-wine-tools \
         --enable-archs=aarch64 --disable-tests' \
-    "$CACHE" || true
+    "$CACHE" "$TOOLCHAIN" "$ROOT" || true
   # hasil diharapkan: configure error "winebuild is required" → tercatat di log
 fi
 
@@ -186,12 +205,12 @@ WINE_OK=0
 # ---- 3c. EXP API 28: posix_spawnp ADA di bionic 28 → cross-build langsung ----
 if [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
   if run_exp "wine-api28" bash -c '
-      cd "$0/.." && rm -rf "$0" && mkdir -p "$0" && cd "$0"
-      export PATH="$2/bin:$PATH"
+      cd "$0/.." && rm -rf "$0/wine-build" && mkdir -p "$0/wine-build" && cd "$0/wine-build"
+      export PATH="$1/bin:$PATH"
       export CC=aarch64-linux-android28-clang CXX=aarch64-linux-android28-clang++
       export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
       export PKG_CONFIG_PATH=""
-      "$1/hangover/wine/configure" \
+      "$0/hangover/wine/configure" \
         --prefix="$0/wine-dist" \
         --host=aarch64-linux-android \
         --with-wine-tools="$0/wine-tools" \
@@ -200,7 +219,7 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
         --disable-tests && make -j"$(nproc)" && make install' \
-    "$CACHE" "$TOOLCHAIN"; then
+    "$CACHE" "$TOOLCHAIN" "$ROOT"; then
     install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
   fi
 fi
@@ -220,13 +239,13 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
   fi
   if [ -f "$CACHE/wine-shim/.done" ] && [ -f "$CACHE/posix_spawn_shim.o" ]; then
     if run_exp "wine-api26-shim" bash -c '
-        cd "$0/.." && rm -rf "$0" && mkdir -p "$0" && cd "$0"
-        export PATH="$2/bin:$PATH"
+        cd "$0/.." && rm -rf "$0/wine-build" && mkdir -p "$0/wine-build" && cd "$0/wine-build"
+        export PATH="$1/bin:$PATH"
         export CC=aarch64-linux-android26-clang CXX=aarch64-linux-android26-clang++
         export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
-        export CFLAGS="-include $3/compat/posix_spawn_shim.h"
+        export CFLAGS="-include $2/compat/posix_spawn_shim.h"
         export LDFLAGS="$0/posix_spawn_shim.o"
-        "$1/hangover/wine/configure" \
+        "$0/hangover/wine/configure" \
           --prefix="$0/wine-dist" \
           --host=aarch64-linux-android \
           --with-wine-tools="$0/wine-tools" \
@@ -246,6 +265,12 @@ cat "$WINE_STATUS/summary.jsonl" 2>/dev/null || true
 if [ "$WINE_OK" = 0 ]; then
   echo "  SEMUA eksperimen wine gagal → fallback no-wine (libbox64.so tetap dihasilkan)."
   echo "  Catat iterasi berikutnya di docs/WINE_ANDROID8_MIGRATION.md §progress tracker."
+fi
+
+# Rehydrasi hasil wine dari cache (bila ada) — BH-16
+if [ "$WINE_OK" = 0 ] && [ -f "$CACHE/wine-dist/.done" ] && [ -f "$CACHE/wine-dist/bin/wine64" ]; then
+  install_wine_dist; WINE_OK=1
+  echo "  libwine64.so/assets direhidrasi dari cache wine-dist"
 fi
 
 echo "[4/4] verifikasi .so arm64"
