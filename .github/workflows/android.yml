@@ -21,7 +21,7 @@ env:
 
 jobs:
   unit-test:
-    name: Unit tests (JVM)
+    name: Unit tests (JVM + Rust + PE)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,12 +32,23 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      # Rust host: cargo test + clippy (rev B — crate native/rust)
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust tests + clippy
+        run: |
+          cargo test --manifest-path native/rust/Cargo.toml --all-targets
+          cargo clippy --manifest-path native/rust/Cargo.toml --all-targets -- -D warnings
+
+      # PE compat fixtures + edge cases (host, tanpa toolchain Android)
+      - name: PE compat tests (python)
+        run: python3 tests/test_pe_compat.py
+
       # GitHub ubuntu-latest sudah punya Android SDK preinstalled ($ANDROID_HOME).
       # android-actions/setup-android@v3 gagal (lisensi preview + package 'tools') — dihindari.
-      - name: Set up NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
-
+      # NDK TIDAK diperlukan di job ini sejak rev B (JNI = Rust cdylib, tanpa CMake).
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Run unit tests
@@ -52,7 +63,7 @@ jobs:
           if-no-files-found: warn
 
   build-hangover:
-    name: Hangover Wine + Box64 (arm64-v8a)
+    name: Hangover Wine (eksperimen) + Box64 (arm64-v8a)
     runs-on: ubuntu-latest
     needs: [unit-test]
     timeout-minutes: 180
@@ -79,7 +90,7 @@ jobs:
           key: exestart-hangover-${{ env.PIN_HANGOVER }}-${{ env.PIN_WINE }}-${{ env.PIN_BOX64 }}
           restore-keys: exestart-hangover-
 
-      - name: Build Hangover (Wine bionic) + Box64
+      - name: Build Hangover (Wine bionic eksperimen rev B) + Box64
         run: |
           set -o pipefail
           bash -x tools/build-hangover.sh 2>&1 | tee hangover-build.log
@@ -89,6 +100,12 @@ jobs:
           PIN_WINE: ${{ env.PIN_WINE }}
           PIN_BOX64: ${{ env.PIN_BOX64 }}
           PIN_WOWBOX64: ${{ env.PIN_WOWBOX64 }}
+
+      - name: Summarize wine experiments
+        if: always()
+        run: |
+          echo "== wine-status =="; cat ~/.cache/exestart-hangover/wine-status/summary.jsonl 2>/dev/null || echo "(kosong)"
+          # catatan: eksperimen wine gagal TIDAK menggagalkan job — APK no-wine tetap dibuat.
 
       - name: Verify ARM ELF compatibility
         run: |
@@ -118,7 +135,7 @@ jobs:
           if-no-files-found: warn
 
   build-apk:
-    name: APK debug (with-wine jika hangover sukses, else no-wine)
+    name: APK debug (with-wine jika lib wine ada, else no-wine)
     runs-on: ubuntu-latest
     needs: [unit-test, build-hangover]
     if: always()
@@ -132,27 +149,49 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Set up NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      # Rust cross-build untuk jniLibs (rev B — menggantikan native C)
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build Rust JNI cdylib (arm64-v8a)
+        run: |
+          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          cargo build --manifest-path native/rust/Cargo.toml \
+            --release --target aarch64-linux-android
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp native/rust/target/aarch64-linux-android/release/libexestart_jni.so \
+            app/src/main/jniLibs/arm64-v8a/
+          # sanity: simbol JNI harus terekspor
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D \
+            app/src/main/jniLibs/arm64-v8a/libexestart_jni.so | grep -c Java_com_onisonge_exestart_
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Determine wine availability
-        id: wine
-        run: |
-          if [ "${{ needs.build-hangover.result }}" == "success" ]; then
-            echo "mode=with-wine" >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=no-wine" >> "$GITHUB_OUTPUT"
-            echo "::warning::Hangover build gagal (result: ${{ needs.build-hangover.result }}) → APK no-wine (exit 127 expected saat Start)"
-          fi
-
-      - name: Download native libs (with-wine)
-        if: steps.wine.outputs.mode == 'with-wine'
+      # rev B: selalu unduh artifact native (if-no-files-found: warn) — mode dideteksi dari ISI,
+      # bukan dari result job hangover (eksperimen wine sekarang non-fatal).
+      - name: Download native libs (box64/wine)
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: hangover-native-libs
           path: .
+
+      - name: Determine wine availability (dari isi artifact)
+        id: wine
+        run: |
+          if [ -d app/src/main/assets/wine ] && [ -n "$(ls -A app/src/main/assets/wine 2>/dev/null)" ]; then
+            echo "mode=with-wine" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=no-wine" >> "$GITHUB_OUTPUT"
+            echo "::warning::Tidak ada lib wine → APK no-wine (exit 127 expected saat Start tanpa wine)"
+          fi
+          ls -lh app/src/main/jniLibs/arm64-v8a/ || true
 
       - name: Gradle assembleDebug
         run: ./gradlew --no-daemon assembleDebug 2>&1 | tee gradle-build.log
@@ -164,6 +203,7 @@ jobs:
           unzip -l "$APK" | head -5
           unzip -l "$APK" | grep -E "lib/arm64-v8a/" || echo "(no native libs listed)"
           unzip -l "$APK" | grep -E "assets/wine" || echo "(no wine assets)"
+          unzip -l "$APK" | grep -E "assets/controller_presets.json" || echo "FATAL: presets tidak ada"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}"
           "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "sdkVersion|targetSdkVersion" || true

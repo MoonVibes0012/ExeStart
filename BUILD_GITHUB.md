@@ -11,9 +11,10 @@ Semua build rev A dijalankan GitHub Actions (repo ini punya workflow `.github/wo
    - **build-hangover** — cross-compile Box64 + Hangover Wine bionic via NDK (run pertama lama; cached untuk run berikutnya; boleh gagal — lihat fallback)
    - **build-apk** — `assembleDebug` + verifikasi `apksigner`/`aapt` (±10 menit)
 4. Scroll ke bawah halaman run → bagian **Artifacts** → download:
-   - `exestart-debug-apk-with-wine` — APK + runtime Wine (kalau hangover sukses)
-   - `exestart-debug-apk-no-wine` — APK UI shell tanpa runtime (fallback)
-   - `hangover-build-log` — log build native (untuk debugging)
+   - `exestart-debug-apk-no-wine` — APK shell + `libexestart_jni.so` (Rust) + `libbox64.so` (+ `libbox64-32.so` bila BOX32 stage sukses) — **ini yang muncul sampai wine sukses (fallback permanen rev B)**
+   - `exestart-debug-apk-with-wine` — APK + runtime Wine (hanya muncul bila isi artifact native berisi `assets/wine`)
+   - `hangover-build-log` + `unit-test-results` — debugging
+   - Nama mode ditentukan dari **isi** artifact native (`assets/wine` ada → with-wine), bukan dari status job (eksperimen wine rev B non-fatal — INC-06).
 
 ## Setelah download
 
@@ -22,7 +23,8 @@ Semua build rev A dijalankan GitHub Actions (repo ini punya workflow `.github/wo
 3. Import `tests/fixtures/exe/hello.exe` → **Run** → **Start**.
 4. Hasil yang diharapkan:
    - **with-wine**: log streaming output program, exit 0.
-   - **no-wine**: toast `Wine gagal start · exit 127` (desain rev A — runtime belum ada, bukan crash).
+   - **no-wine**: toast `Wine gagal start · exit 127` (runtime belum ada — bukan crash).
+5. **Virtual controller (rev B)**: Settings → Controller → Enable → overlay; test di `ui/ControllerTestScreen`; panduan `docs/VIRTUAL_CONTROLLER.md`.
 
 ## Catatan
 

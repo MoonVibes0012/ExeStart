@@ -1,18 +1,31 @@
 # AGENTS_GUIDE — ExeStart
 
-## Peta kode
+## Peta kode (rev B)
 - `app/src/main/java/com/onisonge/exestart/`
-  - `MainActivity.kt` — UI programatik (Views) 6 panel: Home, Config, Running/Log, Toast, Modal, Settings. Semua warna/font inline sesuai `docs/UI_TOKENS.md`.
-  - `ExeStartJni.kt` — bridge native (`libexestart_jni.so`): `execWine()` (fork+execve+pipe fd) & `stopPid()`.
-  - `PeValidator.kt` — `validate(ByteArray)` → `Result(valid, machine, subsystem, size)`; JNI membangun `Result` via `NewObject`.
-  - `ExeFilePicker.kt` — SAF import + salin ke `filesDir/imported/`.
-  - `WinePrefixMgr.kt` — prefix di `filesDir/prefix`, runtime Wine di `nativeLibraryDir` (auto-extract dari jniLibs) fallback `filesDir/wine/bin/wine64`.
+  - `MainActivity.kt` — UI programatik (Views): Home, Config, Running/Log, Toast, Modal, Settings + Controller settings/test entry. Semua warna/font inline sesuai `docs/UI_TOKENS.md`.
+  - `ExeStartJni.kt` — bridge native (`libexestart_jni.so` — **Rust cdylib sejak rev B**): `execWine()` (fork+execve+pipe fd) & `stopPid()`.
+  - `PeValidator.kt` — `validate(ByteArray)` → `Result(valid, machine, subsystem, size)`; kontrak rev A tetap.
+  - `PeValidatorExt.kt` — **rev B**: `validateExt(ByteArray)` → `ExtResult` (isDLL/hasCLR/hasAntiCheat/isConsole/isGUI) + `warnings` untuk UI.
+  - `ExeFilePicker.kt` — SAF import + salin ke `filesDir/imported/` (limit 500 MB, validasi header ≤64 MB).
+  - `WinePrefixMgr.kt` — prefix di `filesDir/prefix`, runtime Wine di `nativeLibraryDir` fallback `filesDir/wine/bin/wine64`.
   - `LogCapture.kt` — reader thread stdout/stderr → history + Flow.
-- `native/src/exestart_jni.c` — PE parse + fork/exec/wait + kill.
-- `tools/build-hangover.sh` — cross-compile hangover-wine + box64 → `app/src/main/jniLibs/arm64-v8a/` (gitignored).
+  - `controller/` — **rev B virtual controller**:
+    - `VirtualControllerMapping.kt` (XInput/DInput keycode kontrak), `VirtualControllerLayout.kt` (data class + JSON parser mini), `TouchRouter.kt`, `ControllerPrefs.kt` (+`PresetCatalog`), `GameControllerBridge.kt` (JNI front), `ControllerRenderer.kt`, `VirtualControllerOverlayView.kt`, `VirtualControllerKnobView.kt`, `VirtualControllerService.kt` (SYSTEM_ALERT_WINDOW overlay).
+  - `ui/ControllerSettingsScreen.kt`, `ui/ControllerTestScreen.kt` — UI section + test mode.
+- `native/rust/` — **crate Rust rev B** (menggantikan C JNI):
+  - `src/{lib,pe_validator,log_parser,state,gamepad_state,jni_export}.rs`; test integrasi `tests/`; bench `examples/pe_bench.rs` (hasil: `docs/RUST_MIGRATION_BENCH.md`).
+  - Build: `cargo build --release --target aarch64-linux-android` (linker di `.cargo/config.toml` = `aarch64-linux-android26-clang`, butuh NDK bin di PATH) → copy `libexestart_jni.so` ke `app/src/main/jniLibs/arm64-v8a/`. Di CI otomatis (workflow android.yml).
+- `native/legacy/` — C JNI lama (arsip; tidak di-build sejak rev B).
+- `compat/` — shim posix_spawn bionic <28 (`posix_spawnp_shim.c`) + host test.
+- `tools/build-hangover.sh` — box64 + eksperimen wine non-fatal rev B → `jniLibs/arm64-v8a/` (gitignored).
+- `assets/controller_presets.json` — preset layout xbox/ps/switch/generic.
+- `docs/` — WINE_ANDROID8_MIGRATION, VIRTUAL_CONTROLLER, ARM_COMPAT_MATRIX, EXE_COMPAT_MATRIX, RUST_MIGRATION_BENCH, dll.
 
 ## Jebakan
 - `libwine64.so` ~100–120 MB — JANGAN commit (FILE_SIZE_POLICY). Nama `lib*.so` wajib agar Android mengekstrak ke `nativeLibraryDir`.
-- JNI: ubah signature Kotlin ↔ C harus sinkron (`Java_com_onisonge_exestart_...`). `PeValidator.Result` di-keep di proguard.
+- JNI: signature Kotlin ↔ Rust (`Java_com_onisonge_exestart_...` di `jni_export.rs`) harus sinkron. `PeValidator.Result`/`ExtResult` di-keep di proguard. `catch_unwind` wajib di setiap `extern "system"` fn.
 - `execWine` blocking — panggil dari Dispatchers.IO saja.
-- Machine 0x014C (x86 32-bit) butuh jalur WoW64/Box32 — rev A hanya x86_64.
+- Machine 0x014C (x86 32-bit) butuh jalur WoW64/Box32 — rev B masih x86_64 (BOX32 eksperimen di CI).
+- Rust build butuh NDK `llvm` bin di PATH — kalau `linker not found`, export PATH dulu.
+- Overlay controller butuh `SYSTEM_ALERT_WINDOW` — minta izin via Settings intent (bukan runtime grant biasa); `TYPE_APPLICATION_OVERLAY` aman di API 26.
+- Angka/glyph asing di akhir file yang baru ditulis ("ec"/"over"/"x") — cek `git diff` sebelum commit (sudah 6× kejadian).

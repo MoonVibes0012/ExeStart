@@ -53,3 +53,28 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 3. Lanjut wine: iterasi `tools/build-hangover.sh` di CI (lihat docs/HANGOVER_BUILD_AUDIT.md §"Yang belum tuntas").
 4. **Revoke GitHub token yang pernah dibagikan di chat segera.**
 
+
+---
+
+# HANDOFF rev B — 2026-12-21 (virtual controller + Rust + kompat)
+
+## Status rev B
+- **commit dasar rev A**: `f733588` · STEP 1 (WINE_ANDROID8_MIGRATION + shim): `a684c88` · rev B: lihat log commit berikutnya.
+- **minSdk tetap 26** (Android 8) — aapt verified. Debug-only, versionCode 2 / 0.2.0-revB.
+- **JNI C → Rust cdylib** (`native/rust`, `libexestart_jni.so` ~400 KB): kontrak lama dipertahankan + `PeValidatorExt.validateExt`. cargo test 45 (38 unit + 7 integrasi) · clippy `-D warnings` bersih · gradle testDebugUnitTest 32 lulus.
+- **Virtual controller (prioritas #1 rev B)** — overlay service + layout JSON + preset (xbox/ps/switch/generic) + layout editor + settings/test screen + mapping XInput; detail `docs/VIRTUAL_CONTROLLER.md`. Runtime overlay = perlu uji manual di HP (sandbox tanpa emulator — lihat checklist).
+- **Wine**: tetap deferred — rev B menambah eksperimen non-fatal di CI (api28 → api26+shim → tanpa-wine-tools) + BOX32 box64; status live di `~/.cache/exestart-hangover/wine-status/summary.jsonl` per run & tabel §4 `docs/WINE_ANDROID8_MIGRATION.md`.
+- **Compat matrix**: `docs/ARM_COMPAT_MATRIX.md` + `docs/EXE_COMPAT_MATRIX.md` (+ warning UI extended di Config).
+
+## Checklist uji user rev B (HP Android 8+, arm64)
+1. Install APK → izinkan "Display over other apps" → Settings → Controller → Enable.
+2. Overlay muncul (opacity 60%) → tap A → ripple + border teal + vibrate (haptic on).
+3. Drag stick kiri → Settings→Controller→Test Mode: axis bergerak, tombol menyala.
+4. Long-press tombol → editor → geser → Save → restart app → posisi tersimpan.
+5. Reset layout → kembali default. Import/export JSON layout (opsional).
+6. Import hello.exe → warning extended muncul; Start → exit 127 (no-wine, expected).
+
+## Batas jujur rev B
+- Overlay/gamepad **belum teruji di perangkat nyata** — hanya unit test JVM + test screen. Screenshot = mockup (docs/img/).
+- Wine belum jalan (eksperimen CI rev B berjalan; fallback no-wine tetap).
+- libbox64/libbox64-32/libwine64 hanya ada di APK bila CI stage sukses (artifact native libs di-merge sebelum assembleDebug).

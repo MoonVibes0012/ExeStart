@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# ExeStart — build runtime rev A: Box64 (bionic, NDK) + Hangover Wine (bionic, EKSPERIMENTAL).
+# ExeStart — build runtime rev B: Box64 (bionic, NDK) + Wine bionic (eksperimen berlapis).
 #
-# AUDIT + iterasi CI: lihat docs/HANGOVER_BUILD_AUDIT.md & BUG_HUNT_LOG.md.
+# AUDIT + iterasi CI: lihat docs/HANGOVER_BUILD_AUDIT.md, docs/WINE_ANDROID8_MIGRATION.md,
+# BUG_HUNT_LOG.md, INCONSISTENCY_LOG.md.
 #  - Script asli merujuk repo 404 (AndreRH/hangover-wine, hangover-wowbox64) & floating branch → ditulis ulang.
 #  - Box64 bionic API 26 butuh: opsi CMake ANDROID/TERMUX + patch posix_spawn (API 28).
-#  - Wine bionic (arm64ec) = eksperimental; kegagalan → exit non-zero → workflow fallback APK no-wine.
+#  - rev B: wine dipecah jadi eksperimen non-fatal (api28 / api26-shim / no-wine-tools);
+#    SEMUA kegagalan wine TIDAK mematikan job (fallback APK no-wine tetap jalan).
+#    Status tiap eksperimen: $CACHE/wine-status/<nama>.status + .log
 #
 # BUTUH: ~5 GB disk, ≥4 GB RAM, NDK r27+ ($ANDROID_NDK_HOME / $ANDROID_NDK_ROOT), cmake, ninja.
-# Output: app/src/main/jniLibs/arm64-v8a/libbox64.so (+ libwine64.so jika stage wine sukses)
+# Output: app/src/main/jniLibs/arm64-v8a/libbox64.so (+ libwine64.so jika eksperimen wine sukses)
 #         + support files → app/src/main/assets/wine/
 # Cache:  ~/.cache/exestart-hangover/ (idempotent, marker .done per stage)
 set -euo pipefail
@@ -16,6 +19,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CACHE="${EXESTART_CACHE:-$HOME/.cache/exestart-hangover}"
 JNILIBS="$ROOT/app/src/main/jniLibs/arm64-v8a"
 ASSETS="$ROOT/app/src/main/assets/wine"
+WINE_STATUS_ROOT="$CACHE/wine-status"
 NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:?set ANDROID_NDK_HOME or ANDROID_NDK_ROOT}}"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 
@@ -24,7 +28,7 @@ PIN_HANGOVER="${PIN_HANGOVER:-56e385b7ff490edd281b288f420677093563560b}"   # And
 PIN_WINE="${PIN_WINE:-4ddf1ba125d126a583e064172e1c114a3f0e6de0}"           # AndreRH/wine branch arm64ec
 PIN_BOX64="${PIN_BOX64:-81c56d7155cdd7a4c49173a2fe4d7bdd87698683}"         # ptitSeb/box64 tag v0.3.8
 
-mkdir -p "$CACHE" "$JNILIBS" "$ASSETS"
+mkdir -p "$CACHE" "$JNILIBS" "$ASSETS" "$WINE_STATUS_ROOT"
 
 retry() { # retry <n> <cmd...>
   local n=$1; shift
@@ -66,6 +70,28 @@ if [ ! -f "$CACHE/box64/.done" ]; then
   touch "$CACHE/box64/.done"
 fi
 
+echo "[1b/4] box64 BOX32=ON (PE32/box86 jalur — EKSPERIMENTAL, stage terpisah; gagal ≠ fatal)"
+if [ ! -f "$CACHE/box64-box32/.done" ] && [ -f "$CACHE/box64/.done" ]; then
+  if cmake -S "$CACHE/box64" -B "$CACHE/box64/build-android-box32" -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+      -DARM64=ON -DARM_DYNAREC=ON -DANDROID=ON -DTERMUX=ON \
+      -DBOX32=ON \
+      -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+      -DCMAKE_C_FLAGS="-Wl,-soname,libbox64-32.so" \
+      > "$CACHE/wine-status/box64-box32-configure.log" 2>&1 \
+    && cmake --build "$CACHE/box64/build-android-box32" -j"$(nproc)" --target box64 \
+      >> "$CACHE/wine-status/box64-box32-configure.log" 2>&1; then
+    "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded \
+      -o "$JNILIBS/libbox64-32.so" "$CACHE/box64/build-android-box32/box64" \
+      2>> "$CACHE/wine-status/box64-box32-configure.log" \
+      && touch "$CACHE/box64-box32/.done" \
+      || echo "  box64 BOX32: build OK tapi strip gagal — dilewati (tidak fatal)"
+  else
+    echo "  box64 BOX32=ON gagal (rev B v0.3.8 mungkin belum siap bionic) — log: $CACHE/wine-status/box64-box32-configure.log"
+  fi
+fi
+
 echo "[2/4] hangover superproject + submodule wine (arm64ec) — pin $PIN_HANGOVER / wine $PIN_WINE"
 if [ ! -f "$CACHE/hangover/.done" ]; then
   clone_pin https://github.com/AndreRH/hangover.git "$CACHE/hangover" "$PIN_HANGOVER"
@@ -78,47 +104,148 @@ if [ ! -f "$CACHE/hangover/.done" ]; then
   touch "$CACHE/hangover/.done"
 fi
 
-echo "[3/4] wine bionic cross-build via NDK autoconf (EKSPERIMENTAL — gagal di sini = fallback no-wine)"
-if [ ! -f "$CACHE/wine-dist/.done" ]; then
-  export PATH="$TOOLCHAIN/bin:$PATH"
-  export CC=aarch64-linux-android26-clang CXX=aarch64-linux-android26-clang++
-  export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
-  # Cross-compile wine membutuhkan wine tools bawaan host (makedep dll.):
-  # 1) build native (x86_64) tool deps, 2) cross configure dengan --with-wine-tools.
-  if [ ! -f "$CACHE/wine-tools/.done" ]; then
-    mkdir -p "$CACHE/wine-tools"
-    ( cd "$CACHE/wine-tools"
-      unset CC CXX AR RANLIB LD STRIP
-      "$CACHE/hangover/wine/configure" --prefix="$CACHE/wine-dist" \
+echo "[3/4] wine bionic rev B — eksperimen berlapis non-fatal (lihat docs/WINE_ANDROID8_MIGRATION.md)"
+WINE_STATUS="$WINE_STATUS_ROOT"
+mkdir -p "$WINE_STATUS" "$CACHE/wine-tools" "$CACHE/wine-build" "$CACHE/wine-dist"
+
+exp_status() { # exp_status <nama> <ok|fail> <durasi-det>
+  printf '{"exp":"%s","result":"%s","seconds":%s,"end":"%s"}\n' \
+    "$1" "$2" "$3" "$(date -u +%FT%TZ)" >> "$WINE_STATUS/summary.jsonl"
+}
+
+run_exp() { # run_exp <nama> <cmd...>  → 0 jika sukses; log ke <nama>.log
+  local name=$1; shift
+  local t0 t1
+  t0=$(date +%s)
+  echo "  >>> EXP $name: $*"
+  if "$@" > "$WINE_STATUS/$name.log" 2>&1; then
+    t1=$(date +%s); exp_status "$name" ok $((t1 - t0))
+    echo "  >>> EXP $name: OK ($((t1 - t0))s)"
+    return 0
+  fi
+  t1=$(date +%s); exp_status "$name" fail $((t1 - t0))
+  echo "  >>> EXP $name: GAGAL ($((t1 - t0))s) — log: $WINE_STATUS/$name.log (tail:)"
+  tail -5 "$WINE_STATUS/$name.log" || true
+  return 1
+}
+
+# ---- 3a. wine-tools host (dibutuhkan semua cross-build; cache terpisah) ----
+if [ ! -f "$CACHE/wine-tools/.done" ]; then
+  if run_exp "wine-tools-host" bash -c '
+      cd "$0" && unset CC CXX AR RANLIB LD STRIP
+      "$1/hangover/wine/configure" --prefix="$0" \
         --enable-archs=x86_64 \
         --without-x --without-freetype --without-fontconfig \
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
-        --disable-tests
-      make -j"$(nproc)" __tooldeps__
-    )
+        --disable-tests && make -j"$(nproc)" __tooldeps__' \
+      "$CACHE/wine-tools" "$CACHE"; then
     touch "$CACHE/wine-tools/.done"
+  else
+    echo "  wine-tools host gagal — coba fallback llvm-mingw bila tersedia (EXESTART_LLVM_MINGW)"
+    if [ -n "${EXESTART_LLVM_MINGW:-}" ] && [ -d "$EXESTART_LLVM_MINGW/bin" ]; then
+      # PE cross tools butuh i686/x86_64-w64-mingw32 — llvm-mingw menyediakannya
+      if run_exp "wine-tools-host-mingw" bash -c '
+          cd "$0" && export PATH="$1/bin:$PATH" && unset CC CXX AR RANLIB LD STRIP
+          export CC=x86_64-w64-mingw32-gcc
+          "$2/hangover/wine/configure" --prefix="$0" \
+            --enable-archs=x86_64 --with-mingw \
+            --without-x --without-freetype --without-fontconfig \
+            --without-cups --without-dbus --without-pulse \
+            --without-gstreamer --without-oss \
+            --disable-tests && make -j"$(nproc)" __tooldeps__' \
+          "$CACHE/wine-tools" "$EXESTART_LLVM_MINGW" "$CACHE"; then
+        touch "$CACHE/wine-tools/.done"
+      fi
+    fi
   fi
-  mkdir -p "$CACHE/wine-build"
-  ( cd "$CACHE/wine-build"
-    "$CACHE/hangover/wine/configure" \
-      --prefix="$CACHE/wine-dist" \
-      --host=aarch64-linux-android \
-      --with-wine-tools="$CACHE/wine-tools" \
-      --enable-archs=aarch64 \
-      --without-x --without-freetype --without-fontconfig \
-      --without-cups --without-dbus --without-pulse \
-      --without-gstreamer --without-oss --without-mingw \
-      --disable-tests
-    make -j"$(nproc)"
-    make install
-  )
-  # launcher wine64 → libwine64.so agar diekstrak Android ke nativeLibraryDir
+fi
+
+# ---- 3b. EXP no-wine-tools: bukti konfigurasi tanpa wine-tools tidak valid (dokumentasi) ----
+if [ ! -f "$CACHE/wine-tools/.done" ]; then
+  echo "  wine-tools tidak tersedia → EXP no-wine-tools (dokumentasi flag tidak valid)"
+  run_exp "wine-no-wine-tools-flag" bash -c '
+      cd "$0" && unset CC CXX AR RANLIB LD STRIP
+      export CC=aarch64-linux-android28-clang
+      "$1/hangover/wine/configure" --prefix="$1/wine-dist" \
+        --host=aarch64-linux-android \
+        --without-wine-tools \
+        --enable-archs=aarch64 --disable-tests' \
+    "$CACHE" || true
+  # hasil diharapkan: configure error "winebuild is required" → tercatat di log
+fi
+
+install_wine_dist() { # salin hasil build sukses ke jniLibs/assets
   if [ -f "$CACHE/wine-dist/bin/wine64" ]; then
     cp "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
   fi
   cp -r "$CACHE/wine-dist/lib"/* "$ASSETS/" 2>/dev/null || true
-  touch "$CACHE/wine-dist/.done"
+}
+
+WINE_OK=0
+# ---- 3c. EXP API 28: posix_spawnp ADA di bionic 28 → cross-build langsung ----
+if [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
+  if run_exp "wine-api28" bash -c '
+      cd "$0/.." && rm -rf "$0" && mkdir -p "$0" && cd "$0"
+      export PATH="$2/bin:$PATH"
+      export CC=aarch64-linux-android28-clang CXX=aarch64-linux-android28-clang++
+      export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
+      export PKG_CONFIG_PATH=""
+      "$1/hangover/wine/configure" \
+        --prefix="$0/wine-dist" \
+        --host=aarch64-linux-android \
+        --with-wine-tools="$0/wine-tools" \
+        --enable-archs=aarch64 \
+        --without-x --without-freetype --without-fontconfig \
+        --without-cups --without-dbus --without-pulse \
+        --without-gstreamer --without-oss --without-mingw \
+        --disable-tests && make -j"$(nproc)" && make install' \
+    "$CACHE" "$TOOLCHAIN"; then
+    install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
+  fi
+fi
+
+# ---- 3d. EXP API 26 + shim posix_spawn (fork+exec — compat/posix_spawnp_shim.c) ----
+if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
+  if [ ! -f "$CACHE/wine-shim/.done" ]; then
+    # kompilasi shim → object statis; di-link ke libwine via LDFLAGS
+    if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -c \
+        "$ROOT/compat/posix_spawnp_shim.c" \
+        -I"$ROOT/compat" -o "$CACHE/posix_spawn_shim.o" \
+        > "$WINE_STATUS/shim-compile.log" 2>&1; then
+      touch "$CACHE/wine-shim/.done"
+    else
+      echo "  shim gagal dikompilasi (lihat $WINE_STATUS/shim-compile.log)"
+    fi
+  fi
+  if [ -f "$CACHE/wine-shim/.done" ] && [ -f "$CACHE/posix_spawn_shim.o" ]; then
+    if run_exp "wine-api26-shim" bash -c '
+        cd "$0/.." && rm -rf "$0" && mkdir -p "$0" && cd "$0"
+        export PATH="$2/bin:$PATH"
+        export CC=aarch64-linux-android26-clang CXX=aarch64-linux-android26-clang++
+        export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
+        export CFLAGS="-include $3/compat/posix_spawn_shim.h"
+        export LDFLAGS="$0/posix_spawn_shim.o"
+        "$1/hangover/wine/configure" \
+          --prefix="$0/wine-dist" \
+          --host=aarch64-linux-android \
+          --with-wine-tools="$0/wine-tools" \
+          --enable-archs=aarch64 \
+          --without-x --without-freetype --without-fontconfig \
+          --without-cups --without-dbus --without-pulse \
+          --without-gstreamer --without-oss --without-mingw \
+          --disable-tests && make -j"$(nproc)" && make install' \
+      "$CACHE" "$TOOLCHAIN" "$ROOT"; then
+      install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
+    fi
+  fi
+fi
+
+echo "  wine-status ringkasan:"
+cat "$WINE_STATUS/summary.jsonl" 2>/dev/null || true
+if [ "$WINE_OK" = 0 ]; then
+  echo "  SEMUA eksperimen wine gagal → fallback no-wine (libbox64.so tetap dihasilkan)."
+  echo "  Catat iterasi berikutnya di docs/WINE_ANDROID8_MIGRATION.md §progress tracker."
 fi
 
 echo "[4/4] verifikasi .so arm64"
