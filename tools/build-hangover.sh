@@ -90,6 +90,7 @@ if [ ! -f "$CACHE/wine-dist/.done" ]; then
     ( cd "$CACHE/wine-tools"
       unset CC CXX AR RANLIB LD STRIP
       "$CACHE/hangover/wine/configure" --prefix="$CACHE/wine-dist" \
+        --enable-archs=x86_64 \
         --without-x --without-freetype --without-fontconfig \
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
@@ -104,6 +105,7 @@ if [ ! -f "$CACHE/wine-dist/.done" ]; then
       --prefix="$CACHE/wine-dist" \
       --host=aarch64-linux-android \
       --with-wine-tools="$CACHE/wine-tools" \
+      --enable-archs=aarch64 \
       --without-x --without-freetype --without-fontconfig \
       --without-cups --without-dbus --without-pulse \
       --without-gstreamer --without-oss --without-mingw \
