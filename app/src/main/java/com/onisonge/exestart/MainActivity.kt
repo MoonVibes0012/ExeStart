@@ -25,9 +25,11 @@ class MainActivity : Activity() {
     private val mut = Color.parseColor("#8a93a4")
     private val acc = Color.parseColor("#4ba3a3")
     private val err = Color.parseColor("#d95757")
+    private val okColor = Color.parseColor("#4ba36c")
 
     private val mono get() = Typeface.MONOSPACE
     private val files = mutableListOf<File>()
+    private val pickers = mutableListOf<ExeFilePicker.ImportResult>()
     private lateinit var prefixMgr: WinePrefixMgr
     private lateinit var logCapture: LogCapture
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -66,6 +68,17 @@ class MainActivity : Activity() {
         bar.addView(TextView(this).apply {
             text = title; setTextColor(txt); typeface = mono; textSize = 15f
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (home) {
+            bar.addView(TextView(this).apply {
+                text = "SETTINGS"; setTextColor(acc); typeface = mono; textSize = 11f
+                letterSpacing = 0.1f
+                setPadding(dip(8), dip(4), dip(8), dip(4))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT); setStroke(dip1, acc); cornerRadius = dip(4).toFloat()
+                }
+                setOnClickListener { showSettings() }
+            })
+        }
         return bar
     }
 
@@ -106,8 +119,8 @@ class MainActivity : Activity() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
         }
-        col.addView(header("FILES · ${files.size}"))
-        if (files.isEmpty()) {
+        col.addView(header("FILES · ${pickers.size}"))
+        if (pickers.isEmpty()) {
             val empty = TextView(this).apply {
                 text = "Belum ada .exe\nImport file .exe untuk memulai"
                 setTextColor(mut); typeface = mono; textSize = 13f; gravity = Gravity.CENTER
@@ -115,7 +128,8 @@ class MainActivity : Activity() {
             }
             col.addView(empty)
         } else {
-            files.forEach { f ->
+            pickers.forEach { imp ->
+                val f = imp.file
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; setBackgroundColor(surf)
                     setPadding(dip(16), dip(12), dip(16), dip(12))
@@ -130,11 +144,10 @@ class MainActivity : Activity() {
                         setTypeface(mono, Typeface.BOLD)
                     })
                     addView(TextView(this@MainActivity).apply {
-                        val meta = try { PeValidator.validate(f.readBytes()) } catch (e: Exception) { null }
-                        text = "${f.length() / 1024} KB · ${meta?.archName ?: "PE?"}"
+                        text = "${f.length() / 1024} KB · ${imp.ext?.archName ?: "PE?"}"
                         setTextColor(mut); typeface = mono; textSize = 11f
                     })
-                    val run = outlineButton("Run", acc) { if (!running) showConfig(f) }
+                    val run = outlineButton("Run", acc) { if (!running) showConfig(imp) }
                     run.gravity = Gravity.END
                     addView(run, LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -168,23 +181,63 @@ class MainActivity : Activity() {
             val uri: Uri = data?.data ?: return
             scope.launch(Dispatchers.IO) {
                 val picker = ExeFilePicker(applicationContext)
-                val (file, result) = picker.import(uri)
+                val result = try { picker.import(uri) } catch (e: Exception) { null }
                 withContext(Dispatchers.Main) {
-                    if (result?.valid == true && result.isSupported) {
-                        files.add(file); showHome()
-                    } else {
-                        showErrorToast("PE invalid · arch unsupported")
+                    when {
+                        result == null -> showErrorToast("Import gagal — tidak bisa membuka file")
+                        result.invalidReason != null -> showErrorToast(result.invalidReason!!)
+                        result.ext?.valid == true -> {
+                            pickers.add(result)
+                            showHome()
+                        }
+                        else -> showErrorToast("Bukan file .exe yang valid")
                     }
                 }
             }
         }
+        // 43 = import layout controller JSON (Settings → Controller → Import)
+        if (requestCode == 43 && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            try {
+                val json = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                val prefs = com.onisonge.exestart.controller.ControllerPrefs(applicationContext)
+                val okImport = json != null && prefs.importJson(json, prefs.preset)
+                if (okImport) {
+                    com.onisonge.exestart.controller.VirtualControllerService
+                        .sendAction(applicationContext,
+                            com.onisonge.exestart.controller.VirtualControllerService.ACTION_APPLY)
+                    showErrorToast("Layout diimport → ${prefs.preset}")
+                } else showErrorToast("JSON layout tidak valid")
+            } catch (_: Exception) {
+                showErrorToast("Import layout gagal")
+            }
+            showSettings()
+        }
     }
 
     // ---------- PANEL 2: CONFIG ----------
-    private fun showConfig(exe: File) {
+    private fun showConfig(imp: ExeFilePicker.ImportResult) {
         screen.removeAllViews()
+        val exe = imp.file
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
         col.addView(titleBar("Run · ${exe.name}") { showHome() })
+
+        // Warning PE extended (validate ulang via picker.analyze — hasil disimpan)
+        val warnings = imp.ext?.warnings() ?: listOf(
+            PeValidatorExt.Warning(true, imp.invalidReason ?: "Bukan file .exe yang valid"))
+        val hardBlock = warnings.any { it.error }
+        if (warnings.isNotEmpty()) {
+            col.addView(header("PE CHECK"))
+            for (w in warnings) {
+                col.addView(TextView(this).apply {
+                    text = if (w.error) "STOP · ${w.message}" else "WARN · ${w.message}"
+                    setTextColor(if (w.error) err else if (w.message.startsWith("OK")) okColor else mut)
+                    typeface = mono; textSize = 12f
+                    setPadding(dip(16), dip(2), dip(16), dip(2))
+                })
+            }
+        }
+
         col.addView(header("ARGUMENTS"))
         val args = EditText(this).apply {
             setTextColor(txt); typeface = mono; textSize = 12f; hint = "--file \"test.txt\""
@@ -212,10 +265,16 @@ class MainActivity : Activity() {
         bar.addView(outlineButton("Cancel", mut) { showHome() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.3f))
         bar.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
-        bar.addView(filledButton("Start") { launch(exe, args.text.toString()) },
+        val startBtn = filledButton("Start") { if (!hardBlock) launch(exe, args.text.toString()) }
+        if (hardBlock) {
+            startBtn.isEnabled = false
+            startBtn.alpha = 0.4f
+        }
+        bar.addView(startBtn,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f))
         col.addView(bar)
         screen.addView(ScrollView(this).apply { addView(col) })
+        enterImmersive()
     }
 
     // ---------- PANEL 3: RUNNING / LOG ----------
@@ -307,10 +366,73 @@ class MainActivity : Activity() {
         dlg.show()
     }
 
-    // ---------- PANEL 6: SETTINGS (overflow) ----------
+    // ---------- PANEL 6: SETTINGS + CONTROLLER ----------
+    private fun showSettings() {
+        screen.removeAllViews()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        col.addView(titleBar("Settings") { showHome() })
+
+        col.addView(header("RUNTIME"))
+        val jni = com.onisonge.exestart.controller.GameControllerBridge.available
+        val wineBin = prefixMgr.wineBinary()
+        col.addView(kv("native bridge", if (jni) "libexestart_jni (Rust) OK" else "TIDAK ADA"))
+        col.addView(kv("wine runtime", if (wineBin.exists()) "OK · ${wineBin.name}" else "belum ada (no-wine rev B)"))
+        col.addView(kv("prefix", prefixMgr.prefixDir.absolutePath))
+
+        col.addView(com.onisonge.exestart.ui.ControllerSettingsScreen.build(
+            this,
+            onOpenTest = { showControllerTest() },
+            onImportRequest = { pickLayoutJson() }
+        ))
+
+        col.addView(header("ABOUT"))
+        col.addView(TextView(this).apply {
+            text = "ExeStart 0.2.0-revB · minSdk 26 (Android 8)\n" +
+                "Box64 v0.3.8 (pin 81c56d7) · Wine deferred\n" +
+                "docs/WINE_ANDROID8_MIGRATION.md · docs/VIRTUAL_CONTROLLER.md"
+            setTextColor(mut); typeface = mono; textSize = 11f
+            setPadding(dip(16), 0, dip(16), dip(24))
+        })
+        screen.addView(ScrollView(this).apply { addView(col); setBackgroundColor(bg) })
+        exitImmersive()
+    }
+
+    private fun kv(k: String, v: String): View = TextView(this).apply {
+        text = "$k: $v"; setTextColor(mut); typeface = mono; textSize = 12f
+        setPadding(dip(16), dip(2), dip(16), dip(2))
+    }
+
+    private fun showControllerTest() {
+        screen.removeAllViews()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        col.addView(titleBar("Controller Test") { showSettings() })
+        col.addView(com.onisonge.exestart.ui.ControllerTestScreen.build(this))
+        screen.addView(col)
+    }
+
     override fun onBackPressed() {
         if (running) { /* biarkan proses jalan */ }
         else if (screen.childCount > 0) showHome() else super.onBackPressed()
+    }
+
+    private fun pickLayoutJson() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, 43)
+    }
+
+    private fun enterImmersive() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    }
+
+    private fun exitImmersive() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }

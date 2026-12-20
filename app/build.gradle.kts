@@ -11,17 +11,14 @@ android {
         applicationId = "com.onisonge.exestart"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-revA"
+        versionCode = 2
+        versionName = "0.2.0-revB"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("../native/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
+    // native lib (libexestart_jni.so) dibangun Rust: native/rust (cargo build,
+    // target aarch64-linux-android) → app/src/main/jniLibs/arm64-v8a/ — lihat CI
+    // step "Build native (Rust)". CMake legacy dipindah ke native/legacy/ (rev A).
 
     buildTypes {
         debug { }

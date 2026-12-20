@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Virtual controller overlay (API 26+: TYPE_APPLICATION_OVERLAY) + haptic -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:label="ExeStart"
         android:icon="@mipmap/ic_launcher"
@@ -14,5 +18,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Virtual controller overlay service (rev B) -->
+        <service
+            android:name=".controller.VirtualControllerService"
+            android:exported="false" />
+
+        <!-- Export layout JSON via share intent (rev B) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
