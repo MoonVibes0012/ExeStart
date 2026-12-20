@@ -16,3 +16,5 @@ app/src/main/jniLibs/
 *.b64
 keystore.properties
 tools/.cache/
+app/.cxx/
+.cxx/
