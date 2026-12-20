@@ -32,10 +32,11 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - uses: android-actions/setup-android@v3
-
+      # GitHub ubuntu-latest sudah punya Android SDK preinstalled ($ANDROID_HOME).
+      # android-actions/setup-android@v3 gagal (lisensi preview + package 'tools') — dihindari.
       - name: Set up NDK
-        run: sdkmanager --install "ndk;${ANDROID_NDK_VERSION}" >/dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -67,7 +68,8 @@ jobs:
 
       - name: Set up NDK
         run: |
-          sdkmanager --install "ndk;${ANDROID_NDK_VERSION}" >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Restore hangover cache
@@ -127,10 +129,9 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - uses: android-actions/setup-android@v3
-
       - name: Set up NDK
-        run: sdkmanager --install "ndk;${ANDROID_NDK_VERSION}" >/dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
 
       - uses: gradle/actions/setup-gradle@v4
 

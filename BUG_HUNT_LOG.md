@@ -13,4 +13,5 @@ Log bug hunt + perbaikan lintas fase. Format: `BH-xx · lokasi · masalah · fix
 | BH-05 | repo | Build cache `app/.cxx/` & `.gradle/` ter-commit (junk), `local.properties` ter-commit padahal di .gitignore | `git rm --cached`, `.cxx/` ditambah ke .gitignore | ✅ fixed |
 | BH-06 | `app/build.gradle.kts` | `minSdk = 28` — tidak mendukung Android 8.0/8.1 (target user: Android 8+) | `minSdk = 26`, audit API surface bersih (lihat docs/ANDROID8_COMPAT.md) | ✅ fixed |
 | BH-07 | README.md | Link `docs/demo/exestart-demo.gif` rusak (file hanya .mp4 + Code_Generated_Image.gif) | README ditulis ulang, embed GIF yang benar | ✅ fixed |
+| BH-09 | `.github/workflows/android.yml` | `android-actions/setup-android@v3` gagal di runner (lisensi preview + package 'tools' not found → job unit-test fail) | Hapus action, pakai SDK preinstalled runner + `sdkmanager --licenses` | ✅ fixed |
 | BH-08 | runtime wine bionic (eksperimental) | Build bionic dari branch arm64ec Hangover belum pernah terbukti end-to-end; resmi menarget glibc | Ditandai eksperimental di docs/HANGOVER_BUILD_AUDIT.md; fallback APK no-wine (exit 127 di Start) | ⚠️ monitored in CI |
