@@ -1,0 +1,16 @@
+# BUG_HUNT_LOG — ExeStart
+
+Log bug hunt + perbaikan lintas fase. Format: `BH-xx · lokasi · masalah · fix · status`.
+
+## Rev A import & CI session (2026-12-21)
+
+| ID | Lokasi | Masalah | Fix | Status |
+|---|---|---|---|---|
+| BH-01 | `tools/build-hangover.sh` | Merujuk repo yang tidak ada: `AndreRH/hangover-wine` & `AndreRH/hangover-wowbox64` (HTTP 404) — build pasti gagal | Ditulis ulang: superproject `AndreRH/hangover` (tag hangover-11.16) + submodule `AndreRH/wine` (arm64ec) + `ptitSeb/box64` (v0.3.8) | ✅ fixed |
+| BH-02 | `tools/build-hangover.sh` | Pin floating `main` (tidak reproducible) + `2>/dev/null \|\| true` menelan error clone | Pin commit SHA + `retry 3` dengan sleep 15 s | ✅ fixed |
+| BH-03 | `tools/build-hangover.sh` | Wine configure tanpa environment NDK (CC/AR/RANLIB) dan tanpa `--without-*` untuk dep opsional | Export toolchain NDK r27 (`aarch64-linux-android26-clang`, llvm-ar/ranlib/strip) + semua dep opsional dimatikan | ✅ fixed |
+| BH-04 | `tools/build-hangover.sh` | Cache di dalam repo (`tools/.cache/`), tidak idempotent lintas run CI | Cache ke `~/.cache/exestart-hangover/` + `.done` marker per stage | ✅ fixed |
+| BH-05 | repo | Build cache `app/.cxx/` & `.gradle/` ter-commit (junk), `local.properties` ter-commit padahal di .gitignore | `git rm --cached`, `.cxx/` ditambah ke .gitignore | ✅ fixed |
+| BH-06 | `app/build.gradle.kts` | `minSdk = 28` — tidak mendukung Android 8.0/8.1 (target user: Android 8+) | `minSdk = 26`, audit API surface bersih (lihat docs/ANDROID8_COMPAT.md) | ✅ fixed |
+| BH-07 | README.md | Link `docs/demo/exestart-demo.gif` rusak (file hanya .mp4 + Code_Generated_Image.gif) | README ditulis ulang, embed GIF yang benar | ✅ fixed |
+| BH-08 | runtime wine bionic (eksperimental) | Build bionic dari branch arm64ec Hangover belum pernah terbukti end-to-end; resmi menarget glibc | Ditandai eksperimental di docs/HANGOVER_BUILD_AUDIT.md; fallback APK no-wine (exit 127 di Start) | ⚠️ monitored in CI |

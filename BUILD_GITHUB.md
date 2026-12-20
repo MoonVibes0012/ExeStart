@@ -1,0 +1,31 @@
+# BUILD_GITHUB — build APK tanpa laptop
+
+Semua build rev A dijalankan GitHub Actions (repo ini punya workflow `.github/workflows/android.yml`).
+
+## Cara build
+
+1. Buka **https://github.com/MoonVibes0012/ExeStart/actions** → tab **Workflows** → **android**.
+2. Klik **Run workflow** → branch `main` → **Run workflow**. (Atau cukup push ke `main` — workflow jalan otomatis.)
+3. Tunggu 3 job selesai:
+   - **unit-test** — JVM unit test (±5 menit)
+   - **build-hangover** — cross-compile Box64 + Hangover Wine bionic via NDK (run pertama lama; cached untuk run berikutnya; boleh gagal — lihat fallback)
+   - **build-apk** — `assembleDebug` + verifikasi `apksigner`/`aapt` (±10 menit)
+4. Scroll ke bawah halaman run → bagian **Artifacts** → download:
+   - `exestart-debug-apk-with-wine` — APK + runtime Wine (kalau hangover sukses)
+   - `exestart-debug-apk-no-wine` — APK UI shell tanpa runtime (fallback)
+   - `hangover-build-log` — log build native (untuk debugging)
+
+## Setelah download
+
+1. Extract artifact ZIP → dapat `app-debug.apk`.
+2. Sideload ke HP arm64 (Android 8+): izinkan "install unknown apps", buka APK.
+3. Import `tests/fixtures/exe/hello.exe` → **Run** → **Start**.
+4. Hasil yang diharapkan:
+   - **with-wine**: log streaming output program, exit 0.
+   - **no-wine**: toast `Wine gagal start · exit 127` (desain rev A — runtime belum ada, bukan crash).
+
+## Catatan
+
+- Build hanya **debug** (debug-signed) — release butuh keystore yang memang tidak ada di rev A.
+- Tidak ada `.so`/`.apk` yang di-commit ke repo; semuanya lewat artifact CI.
+- Kalau `build-hangover` gagal: cek artifact `hangover-build-log`, entri baru dicatat di `BUG_HUNT_LOG.md`.

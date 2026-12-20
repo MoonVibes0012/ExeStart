@@ -1,0 +1,32 @@
+# HANGOVER_BUILD_AUDIT — rev A (2026-12-21)
+
+Auditor: automated agent · Target: `tools/build-hangover.sh` (ditulis di sandbox tanpa internet, belum pernah dites) · Scope: CI GitHub Actions ubuntu-latest (4 core, 16 GB RAM).
+
+## Verdict
+Script asli **tidak akan pernah bisa jalan** (bug fatal). Telah ditulis ulang. Hasil rev A yang realistis:
+- **Stage box64 (bionic via NDK)** — sangat layak (high confidence), menghasilkan `libbox64.so`.
+- **Stage wine bionic (arm64ec)** — **eksperimental**. Branch arm64ec Hangover resminya menarget Linux glibc; build bionic Android via NDK autoconf memakai dukungan `--host=aarch64-linux-android` upstream Wine, dengan banyak `--without-*`. Probabilitas sukses pertama kali rendah → workflow memakai fallback **no-wine APK** (desain rev A: exit 127 di Start, UI tetap utuh).
+
+## Bugs ditemukan di script asli
+
+| # | Bug | Fix |
+|---|---|---|
+| HB-01 | Repo `AndreRH/hangover-wine` **tidak ada (404)** — sumber wine yang benar: superproject `AndreRH/hangover` + submodule `AndreRH/wine` (branch `arm64ec`) | Superproject + submodule, pin SHA |
+| HB-02 | Repo `AndreRH/hangover-wowbox64` **404** — wowbox64 dibangun dari `AndreRH/box64` branch `wow64` | Dihapus dari jalur kritis; dicatat sebagai TODO rev B (butuh llvm-mingw PE build) |
+| HB-03 | `PIN_WINE=${PIN_WINE:-main}`, `PIN_BOX64=${PIN_BOX64:-main}` — floating branch, tidak reproducible | Pin commit SHA: hangover `56e385b` (tag hangover-11.16), wine `4ddf1ba`, box64 `81c56d7` (tag v0.3.8), wowbox64 `2f130fa` |
+| HB-04 | `2>/dev/null \|\| true` menelan error clone → `cd` gagal kemudian | `retry 3` (sleep 15 s), fail hard |
+| HB-05 | Wine configure tanpa environment NDK (CC/AR/RANLIB/PATH clang NDK) → configure pasti gagal | Export toolchain NDK r27: `aarch64-linux-android26-clang`, llvm-ar/ranlib/strip |
+| HB-06 | Tanpa `--without-*` pada banyak dep opsional (dbus, cups, pulse, gstreamer…) → configure gagal di runner polos | Semua dep opsional dimatikan |
+| HB-07 | Tidak idempotent lintas run (cache di `tools/.cache/` di dalam repo) | Cache pindah ke `~/.cache/exestart-hangover/` + `.done` marker per stage |
+| HB-08 | Verifikasi hanya `file` | `tools/check-arm-compat.sh` (readelf class/machine/NEEDED) + wajib ada `libbox64.so` |
+| HB-09 | `make -j` wine di runner tanpa cek memori | make -j$(nproc) dibiarkan (4 core/16 GB cukup untuk Wine) |
+
+## Dependency apt (dipasang di workflow)
+`mingw-w64 meson ninja-build autoconf automake libtool bison flex gettext pkg-config cmake ninja-build git zip unzip file` (mingw-w64 dipasang sebagai fallback/kepatuhan spec; jalur llvm-mingw untuk PE ditunda ke rev B).
+
+## Pin environment CI
+`ANDROID_NDK_VERSION=27.2.12479018 · ANDROID_PLATFORM=android-26 · BUILD_TOOLS=35.0.0 · GRADLE_VERSION=8.10 (wrapper) · JAVA_VERSION=17 · compileSdk/targetSdk=35`
+
+## Yang belum tuntas (jujur)
+- Build bionic wine arm64ec **belum pernah sukses dieksekusi** end-to-end oleh siapa pun di repo ini — hanya didokumentasikan pola upstream Wine Android + Termux hangover packaging. Iterasi CI akan tercatat di BUG_HUNT_LOG.md.
+- DLL emulator PE (`libarm64ecfex.dll`, `wowbox64.dll`) butuh llvm-mingw — dijadwalkan rev B.

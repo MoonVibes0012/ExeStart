@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.onisonge.exestart"
-        minSdk = 28
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-revA"
