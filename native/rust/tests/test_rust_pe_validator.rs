@@ -16,7 +16,8 @@ fn build_pe(machine: u16, subsystem: u16, chars: u16, clr: u32, extra: &[u8]) ->
     let magic: u16 = if machine == 0x014C { 0x10B } else { 0x20B };
     b[opt..opt + 2].copy_from_slice(&magic.to_le_bytes());
     b[opt + 68..opt + 70].copy_from_slice(&subsystem.to_le_bytes());
-    let clro = opt + 96 + 14 * 8;
+    let dd_base: usize = if magic == 0x10B { 96 } else { 112 };
+    let clro = opt + dd_base + 14 * 8;
     b[clro..clro + 4].copy_from_slice(&clr.to_le_bytes());
     b.extend_from_slice(extra);
     b
@@ -27,7 +28,7 @@ fn kontrak_lama_tiga_arsitektur() {
     for (m, name, sup) in [
         (0x8664, "x86_64 · PE32+", true),
         (0x014C, "x86 · PE32", true),
-        (0xAA64, "ARM64 · PE32+", false),
+        (0xAA64, "ARM64 · PE32+", true),
     ] {
         let info = parse(&build_pe(m, 3, 0, 0, &[])).unwrap();
         assert_eq!(info.arch_name(), Some(name));

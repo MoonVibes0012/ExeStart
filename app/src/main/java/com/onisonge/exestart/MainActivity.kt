@@ -320,8 +320,8 @@ class MainActivity : Activity() {
                     while (true) {
                         val l1 = br.readLine(); val l2 = be.readLine()
                         if (l1 == null && l2 == null) break
-                        l1?.let { logCapture.history.add(it) }
-                        l2?.let { logCapture.history.add(it) }
+                        l1?.let { logCapture.emit(it) }
+                        l2?.let { logCapture.emit(it) }
                         (l1 ?: l2)?.let { logCapture.emit(it) }
                     }
                 } catch (_: Exception) {}
