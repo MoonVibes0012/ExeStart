@@ -17,6 +17,8 @@ fn build_pe(machine: u16, subsystem: u16, chars: u16, clr: u32, extra: &[u8]) ->
     b[opt..opt + 2].copy_from_slice(&magic.to_le_bytes());
     b[opt + 68..opt + 70].copy_from_slice(&subsystem.to_le_bytes());
     let dd_base: usize = if magic == 0x10B { 96 } else { 112 };
+    let rva_count_off = opt + (if magic == 0x10B { 92 } else { 108 });
+    b[rva_count_off..rva_count_off + 4].copy_from_slice(&16u32.to_le_bytes());
     let clro = opt + dd_base + 14 * 8;
     b[clro..clro + 4].copy_from_slice(&clr.to_le_bytes());
     b.extend_from_slice(extra);
