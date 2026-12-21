@@ -40,7 +40,7 @@ const SUBSYSTEM_CUI: u16 = 3; // console
 const SUBSYSTEM_GUI: u16 = 2; // windows gui
 const CHARACTERISTICS_DLL: u16 = 0x2000;
 /// heuristik anti-cheat (case-insensitive, scan maksimal SCAN_CAP byte awal)
-const ANTI_CHEAT_NEEDLES: [&str; 9] = [
+const ANTI_CHEAT_NEEDLES: [&str; 10] = [
     "easyanticheat", "battleye", "npggnt", "nprotect.dll", "gameguard", "xigncode",
     "faceit.dll", "eseaclient", "vmprotect", "themida",
 ];
