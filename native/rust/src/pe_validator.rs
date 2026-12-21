@@ -41,8 +41,8 @@ const SUBSYSTEM_GUI: u16 = 2; // windows gui
 const CHARACTERISTICS_DLL: u16 = 0x2000;
 /// heuristik anti-cheat (case-insensitive, scan maksimal SCAN_CAP byte awal)
 const ANTI_CHEAT_NEEDLES: [&str; 9] = [
-    "easyanticheat", "battleye", "nprotect", "gameguard", "xigncode",
-    "faceit", "esea", "vmprotect", "themida",
+    "easyanticheat", "battleye", "npggnt", "nprotect.dll", "gameguard", "xigncode",
+    "faceit.dll", "eseaclient", "vmprotect", "themida",
 ];
 const SCAN_CAP: usize = 2 * 1024 * 1024;
 
@@ -52,12 +52,14 @@ impl PeInfo {
             0x8664 => Some("x86_64 · PE32+"),
             0x014C => Some("x86 · PE32"),
             0xAA64 => Some("ARM64 · PE32+"),
+            0xA641 => Some("ARM64EC · PE32+"),
+            0x01C4 => Some("ARMv7 Thumb-2 · PE32"),
             _ => None,
         }
     }
 
     pub fn is_supported(&self) -> bool {
-        self.machine == 0x8664 || self.machine == 0x014C
+        matches!(self.machine, 0x8664 | 0x014C | 0xAA64 | 0xA641)
     }
 }
 
@@ -97,14 +99,23 @@ pub fn parse(data: &[u8]) -> Result<PeInfo, PeError> {
     } else {
         (0u16, 0u16)
     };
-    // DataDirectory pertama di opt+96; CLR = index 14 → opt+96+14*8 (VA di 4 byte pertama).
-    let has_clr = if opt + 96 + 14 * 8 + 4 <= data.len() {
-        let base = opt + 96 + 14 * 8;
+    let is64bit = magic == 0x20B;
+    // PE32 (0x10B): NumberOfRvaAndSizes di opt+92, DataDirectory[0] di opt+96.
+    // PE32+ (0x20B): NumberOfRvaAndSizes di opt+108, DataDirectory[0] di opt+112.
+    let (rva_count_off, dd_base_off) = if is64bit { (108usize, 112usize) } else { (92usize, 96usize) };
+    let num_rva = if opt + rva_count_off + 4 <= data.len() {
+        let c = opt + rva_count_off;
+        u32::from_le_bytes([data[c], data[c + 1], data[c + 2], data[c + 3]])
+    } else {
+        0
+    };
+    // CLR Runtime Header = DataDirectory index 14
+    let has_clr = if num_rva > 14 && opt + dd_base_off + 14 * 8 + 4 <= data.len() {
+        let base = opt + dd_base_off + 14 * 8;
         u32::from_le_bytes([data[base], data[base + 1], data[base + 2], data[base + 3]]) != 0
     } else {
         false
     };
-    let is64bit = magic == 0x20B;
     let has_anti_cheat = detect_anti_cheat(data);
 
     Ok(PeInfo {
@@ -142,6 +153,10 @@ fn detect_anti_cheat(data: &[u8]) -> bool {
         if !first[b.to_ascii_lowercase() as usize] {
             continue;
         }
+        // Hindari false-positive substring di tengah identifier (mis. AllocationProtect).
+        if i > 0 && buf[i - 1].is_ascii_alphanumeric() {
+            continue;
+        }
         let rest = &buf[i..];
         if needles.iter().any(|n| {
             rest.len() >= n.len()
@@ -171,7 +186,9 @@ mod tests {
         let magic: u16 = if machine == 0x014C { 0x10B } else { 0x20B };
         b[opt..opt + 2].copy_from_slice(&magic.to_le_bytes());
         b[opt + 68..opt + 70].copy_from_slice(&subsystem.to_le_bytes());
-        let clr = opt + 96 + 14 * 8;
+        let (rva_off, dd_off) = if magic == 0x20B { (108, 112) } else { (92, 96) };
+        b[opt + rva_off..opt + rva_off + 4].copy_from_slice(&16u32.to_le_bytes());
+        let clr = opt + dd_off + 14 * 8;
         b[clr..clr + 4].copy_from_slice(&clr_va.to_le_bytes());
         for (i, v) in opts.iter().enumerate() { b[opt + 2 + i] = *v; }
         b.extend_from_slice(extra);
@@ -199,10 +216,13 @@ mod tests {
     }
 
     #[test]
-    fn arm64_valid_but_unsupported_rev_a_jalur() {
+    fn arm64_and_arm64ec_supported() {
         let info = parse(&pe_bytes(0xAA64, &[], SUBSYSTEM_CUI, 0, 0, &[])).unwrap();
         assert_eq!(info.arch_name(), Some("ARM64 · PE32+"));
-        assert!(!info.is_supported());
+        assert!(info.is_supported());
+        let ec = parse(&pe_bytes(0xA641, &[], SUBSYSTEM_CUI, 0, 0, &[])).unwrap();
+        assert_eq!(ec.arch_name(), Some("ARM64EC · PE32+"));
+        assert!(ec.is_supported());
     }
 
     #[test]

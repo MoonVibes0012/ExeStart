@@ -87,16 +87,20 @@ data class ResolvedControl(
 
     companion object {
         fun of(spec: ControlSpec, vw: Float, vh: Float, scale: Float): ResolvedControl {
-            val d = vw / 400f // ~dp→px via lebar referensi; test memakai density netral
+            val d = minOf(vw / 400f, vh / 320f) // skala proporsional agar tidak overlap di tinggi kecil
             fun base(): Pair<Float, Float> = when (spec.shape) {
-                "rrect" -> ControllerLayout.BASE_RRECT_W to ControllerLayout.BASE_RRECT_H
+                "rrect" -> 58f to 28f
                 "stick" -> ControllerLayout.BASE_STICK to ControllerLayout.BASE_STICK
-                "arrow" -> ControllerLayout.BASE_DPAD to ControllerLayout.BASE_DPAD
-                else -> ControllerLayout.BASE_BUTTON to ControllerLayout.BASE_BUTTON
+                "arrow" -> 42f to 42f
+                else -> 48f to 48f
             }
             var (bw, bh) = base()
             if (spec.type == "action") {
-                bw = ControllerLayout.BASE_ACTION_W; bh = ControllerLayout.BASE_ACTION_H
+                if (spec.shape == "rrect") {
+                    bw = 56f; bh = 28f
+                } else {
+                    bw = ControllerLayout.BASE_ACTION_W; bh = ControllerLayout.BASE_ACTION_H
+                }
             }
             val f = spec.sizeFactor * scale
             val w = bw * f * d
@@ -202,6 +206,7 @@ object LayoutJson {
 /** Parser JSON minimal — object: Map, array: List, string/number/bool/null. */
 class MiniJsonParser(private val text: String) {
     private var pos = 0
+    private var lastWasNull = false
 
     fun parseObject(): Map<String, Any?>? {
         skipWs()
@@ -216,7 +221,9 @@ class MiniJsonParser(private val text: String) {
             skipWs()
             if (peek() != ':') return null
             pos++
-            map[key] = parseValue() ?: return null
+            val v = parseValue()
+            if (v == null && !lastWasNull) return null
+            map[key] = v
             skipWs()
             when (peek()) {
                 ',' -> pos++
@@ -227,6 +234,7 @@ class MiniJsonParser(private val text: String) {
     }
 
     private fun parseValue(): Any? {
+        lastWasNull = false
         skipWs()
         return when (peek()) {
             '{' -> parseObject()
@@ -234,7 +242,7 @@ class MiniJsonParser(private val text: String) {
             '"' -> parseString()
             't' -> if (text.startsWith("true", pos)) { pos += 4; true } else null
             'f' -> if (text.startsWith("false", pos)) { pos += 5; false } else null
-            'n' -> if (text.startsWith("null", pos)) { pos += 4; null } else null
+            'n' -> if (text.startsWith("null", pos)) { pos += 4; lastWasNull = true; null } else null
             else -> parseNumber()
         }
     }
@@ -247,7 +255,9 @@ class MiniJsonParser(private val text: String) {
         skipWs()
         if (peek() == ']') { pos++; return list }
         while (true) {
-            list.add(parseValue() ?: return null)
+            val v = parseValue()
+            if (v == null && !lastWasNull) return null
+            list.add(v)
             skipWs()
             when (peek()) {
                 ',' -> pos++
@@ -304,5 +314,5 @@ class MiniJsonParser(private val text: String) {
     }
 
     private fun skipWs() { while (pos < text.length && text[pos].isWhitespace()) pos++ }
-    private fun peek(): Char = if (pos < text.length) text[pos] else ' '
+    private fun peek(): Char = if (pos < text.length) text[pos] else '\u0000'
 }

@@ -12,5 +12,6 @@
 pub mod gamepad_state;
 pub mod jni_export;
 pub mod log_parser;
+pub mod mem_trainer;
 pub mod pe_validator;
 pub mod state;

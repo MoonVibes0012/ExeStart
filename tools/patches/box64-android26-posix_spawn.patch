@@ -2,19 +2,19 @@ diff --git a/src/wrapped/wrappedlibc.c b/src/wrapped/wrappedlibc.c
 index c3d9da2..53e74af 100644
 --- a/src/wrapped/wrappedlibc.c
 +++ b/src/wrapped/wrappedlibc.c
-@@ -2637,6 +2637,11 @@ EXPORT int32_t my_execlp(x64emu_t* emu, const char* path)
+@@ -2637,6 +2637,12 @@ EXPORT int32_t my_execlp(x64emu_t* emu, const char* path)
  EXPORT int32_t my_posix_spawn(x64emu_t* emu, pid_t* pid, const char* fullpath,
      const posix_spawn_file_actions_t *actions, const posix_spawnattr_t* attrp,  char* const argv[], char* const envp[])
  {
-+#if defined(__ANDROID__) && __ANDROID_API__ < 28
-+    // bionic API 26/27: posix_spawn absent from libc - ENOSYS stub (rev A, docs/HANGOVER_BUILD_AUDIT.md)
++#if defined(__ANDROID__) && (__ANDROID_API__ < 28) && !defined(EXESTART_SHIM_ACTIVE)
++    // bionic API 26/27 without compat/posix_spawn_shim: return real ENOSYS (38), NOT 50!
 +    (void)emu; (void)pid; (void)fullpath; (void)actions; (void)attrp; (void)argv; (void)envp;
-+    return 50;
++    return ENOSYS;
 +#else
      int self = isProcSelf(fullpath, "exe");
      int x64 = FileIsX64ELF(fullpath);
      int x86 = my_context->box86path?FileIsX86ELF(fullpath):0;
-@@ -2670,12 +2675,18 @@ EXPORT int32_t my_posix_spawn(x64emu_t* emu, pid_t* pid, const char* fullpath,
+@@ -2670,12 +2676,18 @@ EXPORT int32_t my_posix_spawn(x64emu_t* emu, pid_t* pid, const char* fullpath,
      } else
          ret = posix_spawn(pid, fullpath, actions, attrp, argv, envp);
      return ret;
@@ -25,15 +25,15 @@ index c3d9da2..53e74af 100644
  EXPORT int32_t my_posix_spawnp(x64emu_t* emu, pid_t* pid, const char* path,
      const posix_spawn_file_actions_t *actions, const posix_spawnattr_t* attrp,  char* const argv[], char* const envp[])
  {
-+#if defined(__ANDROID__) && __ANDROID_API__ < 28
-+    // bionic API 26/27: posix_spawn absent from libc - ENOSYS stub (rev A, docs/HANGOVER_BUILD_AUDIT.md)
++#if defined(__ANDROID__) && (__ANDROID_API__ < 28) && !defined(EXESTART_SHIM_ACTIVE)
++    // bionic API 26/27 without compat/posix_spawn_shim: return real ENOSYS (38), NOT 50!
 +    (void)emu; (void)pid; (void)path; (void)actions; (void)attrp; (void)argv; (void)envp;
-+    return 50;
++    return ENOSYS;
 +#else
      // need to use BOX64_PATH / PATH here...
      char* fullpath = ResolveFileSoft(path, &my_context->box64_path);
      // use fullpath...
-@@ -2713,6 +2724,7 @@ EXPORT int32_t my_posix_spawnp(x64emu_t* emu, pid_t* pid, const char* path,
+@@ -2713,6 +2725,7 @@ EXPORT int32_t my_posix_spawnp(x64emu_t* emu, pid_t* pid, const char* path,
          ret = posix_spawnp(pid, path, actions, attrp, argv, envp);
      box_free(fullpath);
      return ret;

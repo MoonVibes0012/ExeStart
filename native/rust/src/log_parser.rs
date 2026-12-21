@@ -26,14 +26,23 @@ pub fn parse_line(line: &str) -> LogEntry {
             return LogEntry { level: "DEBUG", source: "WINE", text: line.to_string() };
         }
     }
-    if t.starts_with("wine: ") {
-        let lvl = if t.contains("failed") || t.contains("error") { "ERR" } else { "INFO" };
+    if t.starts_with("wine: ") || t.starts_with("Wine: ") {
+        let tl = t.to_ascii_lowercase();
+        let lvl = if tl.contains("failed") || tl.contains("error") || tl.contains("segfault")
+            || tl.contains("fatal") || tl.contains("unhandled page fault") {
+            "ERR"
+        } else if tl.contains("warn") {
+            "WARN"
+        } else {
+            "INFO"
+        };
         return LogEntry { level: lvl, source: "WINE", text: line.to_string() };
     }
     if t.starts_with("BOX64:") || t.starts_with("Box64:") {
-        let lvl = if t.contains("Error") || t.contains("error") || t.contains("missing") {
+        let tl = t.to_ascii_lowercase();
+        let lvl = if tl.contains("error") || tl.contains("missing") || tl.contains("sigsegv") || tl.contains("abort") {
             "ERR"
-        } else if t.contains("Warning") {
+        } else if tl.contains("warning") || tl.contains("warn") {
             "WARN"
         } else {
             "INFO"
@@ -47,7 +56,7 @@ pub fn parse_line(line: &str) -> LogEntry {
 fn find_thread_prefix(t: &str) -> Option<usize> {
     let bytes = t.as_bytes();
     let mut i = 0;
-    while i < 4 && i < bytes.len() && bytes[i].is_ascii_hexdigit() { i += 1; }
+    while i < 8 && i < bytes.len() && bytes[i].is_ascii_hexdigit() { i += 1; }
     if i >= 2 && i < bytes.len() && bytes[i] == b':' && i + 1 < bytes.len() {
         return Some(i + 1);
     }

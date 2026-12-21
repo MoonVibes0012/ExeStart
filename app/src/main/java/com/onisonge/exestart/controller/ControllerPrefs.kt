@@ -132,27 +132,27 @@ object PresetCatalog {
             ControlSpec(id = id, type = "button", x = x, y = y, label = label, code = code,
                 shape = shape, trigger = trigger)
         return ControllerLayout(
-            version = 1, name = "Xbox",
+            version = 2, name = "Xbox",
             controls = listOf(
-                ControlSpec("LSTICK", "stick", 0.14f, 0.78f, axes = intArrayOf(m.AXIS_LY, m.AXIS_LX), click = m.BTN_LS),
-                ControlSpec("RSTICK", "stick", 0.72f, 0.78f, axes = intArrayOf(m.AXIS_RY, m.AXIS_RX), click = m.BTN_RS),
-                btn("A", "A", m.BTN_A, 0.905f, 0.64f),
-                btn("B", "B", m.BTN_B, 0.835f, 0.55f),
-                btn("X", "X", m.BTN_X, 0.835f, 0.73f),
-                btn("Y", "Y", m.BTN_Y, 0.905f, 0.46f),
-                ControlSpec("DPAD_U", "dpad", 0.13f, 0.47f, code = m.BTN_DPAD_UP, shape = "arrow", dir = "up"),
-                ControlSpec("DPAD_D", "dpad", 0.13f, 0.61f, code = m.BTN_DPAD_DOWN, shape = "arrow", dir = "down"),
-                ControlSpec("DPAD_L", "dpad", 0.055f, 0.54f, code = m.BTN_DPAD_LEFT, shape = "arrow", dir = "left"),
-                ControlSpec("DPAD_R", "dpad", 0.205f, 0.54f, code = m.BTN_DPAD_RIGHT, shape = "arrow", dir = "right"),
-                btn("LB", "LB", m.BTN_LB, 0.17f, 0.13f, shape = "rrect"),
-                btn("RB", "RB", m.BTN_RB, 0.72f, 0.13f, shape = "rrect"),
-                btn("LT", "LT", m.AXIS_LT, 0.27f, 0.13f, shape = "rrect", trigger = true),
-                btn("RT", "RT", m.AXIS_RT, 0.62f, 0.13f, shape = "rrect", trigger = true),
-                btn("SELECT", "SELECT", m.BTN_BACK, 0.41f, 0.13f, shape = "rrect"),
-                btn("START", "START", m.BTN_START, 0.52f, 0.13f, shape = "rrect"),
-                btn("GUIDE", "GUI", m.BTN_GUIDE, 0.465f, 0.24f, shape = "circle"),
-                ControlSpec("KB", "action", 0.055f, 0.30f, action = "keyboard"),
-                ControlSpec("EXIT", "action", 0.955f, 0.06f, action = "exit")
+                ControlSpec("EXIT", "action", 0.10f, 0.09f, label = "EXIT", shape = "rrect", action = "exit"),
+                ControlSpec("KB", "action", 0.90f, 0.09f, label = "KB", shape = "rrect", action = "keyboard"),
+                btn("LB", "LB", m.BTN_LB, 0.27f, 0.12f, shape = "rrect"),
+                ControlSpec("GUIDE", "button", 0.50f, 0.17f, label = "GUI", code = m.BTN_GUIDE, shape = "circle", sizeFactor = 1.15f),
+                btn("RB", "RB", m.BTN_RB, 0.73f, 0.12f, shape = "rrect"),
+                btn("LT", "LT", m.AXIS_LT, 0.27f, 0.29f, shape = "rrect", trigger = true),
+                btn("SELECT", "SELECT", m.BTN_BACK, 0.42f, 0.36f, shape = "rrect"),
+                btn("START", "START", m.BTN_START, 0.58f, 0.36f, shape = "rrect"),
+                btn("RT", "RT", m.AXIS_RT, 0.73f, 0.29f, shape = "rrect", trigger = true),
+                ControlSpec("DPAD_U", "dpad", 0.12f, 0.40f, code = m.BTN_DPAD_UP, shape = "arrow", dir = "up"),
+                ControlSpec("DPAD_D", "dpad", 0.12f, 0.72f, code = m.BTN_DPAD_DOWN, shape = "arrow", dir = "down"),
+                ControlSpec("DPAD_L", "dpad", 0.055f, 0.56f, code = m.BTN_DPAD_LEFT, shape = "arrow", dir = "left"),
+                ControlSpec("DPAD_R", "dpad", 0.185f, 0.56f, code = m.BTN_DPAD_RIGHT, shape = "arrow", dir = "right"),
+                btn("Y", "Y", m.BTN_Y, 0.88f, 0.38f),
+                btn("X", "X", m.BTN_X, 0.80f, 0.56f),
+                btn("B", "B", m.BTN_B, 0.955f, 0.56f),
+                btn("A", "A", m.BTN_A, 0.88f, 0.74f),
+                ControlSpec("LSTICK", "stick", 0.35f, 0.77f, axes = intArrayOf(m.AXIS_LY, m.AXIS_LX), click = m.BTN_LS, sizeFactor = 1.18f),
+                ControlSpec("RSTICK", "stick", 0.65f, 0.77f, axes = intArrayOf(m.AXIS_RY, m.AXIS_RX), click = m.BTN_RS, sizeFactor = 1.18f)
             )
         )
     }

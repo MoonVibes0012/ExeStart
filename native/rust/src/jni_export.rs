@@ -7,10 +7,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, OnceLock};
 
 use jni::objects::{JByteArray, JClass, JObjectArray, JString, JValue};
-use jni::sys::{jint, jobject, jobjectArray};
+use jni::sys::{jboolean, jint, jintArray, jlong, jlongArray, jobject, jobjectArray};
 use jni::JNIEnv;
 
 use crate::gamepad_state::GamepadState;
+use crate::mem_trainer::{MemTrainer, NarrowMode};
 use crate::pe_validator;
 use crate::state::{StateMachine, AppEvent};
 
@@ -18,6 +19,11 @@ use crate::state::{StateMachine, AppEvent};
 
 static GAMEPAD: OnceLock<Mutex<GamepadState>> = OnceLock::new();
 static STATE_MACHINE: OnceLock<Mutex<StateMachine>> = OnceLock::new();
+static TRAINER: OnceLock<Mutex<MemTrainer>> = OnceLock::new();
+
+fn trainer() -> &'static Mutex<MemTrainer> {
+    TRAINER.get_or_init(|| Mutex::new(MemTrainer::default()))
+}
 
 fn gamepad() -> &'static Mutex<GamepadState> {
     GAMEPAD.get_or_init(|| Mutex::new(GamepadState::default()))
@@ -188,21 +194,46 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     let mut argv: Vec<*const c_char> = arg_strings.iter().map(|s| s.as_ptr()).collect();
     argv.push(std::ptr::null());
 
-    let envp: Vec<CString> = Vec::new(); // env diwarisi; WINEPREFIX via setenv (paritas C)
+    // Bangun envp SEBELUM fork() agar child hanya memanggil fungsi async-signal-safe (tanpa setenv).
+    let mut env_strings: Vec<CString> = std::env::vars()
+        .filter(|(k, _)| k != "WINEPREFIX" && k != "WINEDEBUG")
+        .filter_map(|(k, v)| CString::new(format!("{k}={v}")).ok())
+        .collect();
+    if let Ok(s) = CString::new(format!("WINEPREFIX={}", prefix_c.to_string_lossy())) {
+        env_strings.push(s);
+    }
+    if let Ok(s) = CString::new("WINEDEBUG=-all") {
+        env_strings.push(s);
+    }
+    let mut envp: Vec<*const c_char> = env_strings.iter().map(|s| s.as_ptr()).collect();
+    envp.push(std::ptr::null());
 
     let pid = unsafe { libc::fork() };
     if pid == 0 {
-        // child — hanya async-signal-safe libc (paritas exestart_jni.c rev A)
+        // child — murni async-signal-safe (chdir, dup2, execve, _exit)
         unsafe {
-            libc::setenv(c"WINEPREFIX".as_ptr(), prefix_c.as_ptr(), 1);
-            libc::setenv(c"WINEDEBUG".as_ptr(), c"-all".as_ptr(), 1);
             if let Some(wd) = &workdir_c {
                 libc::chdir(wd.as_ptr());
             }
-            libc::dup2(stdout_fd, libc::STDOUT_FILENO);
-            libc::dup2(stderr_fd, libc::STDERR_FILENO);
-            let _ = envp; // env diwarisi
-            libc::execv(wine_c.as_ptr(), argv.as_ptr());
+            if stdout_fd >= 0 && stderr_fd == libc::STDOUT_FILENO {
+                // Hindari menimpa stderr_fd saat dup2 stdout_fd
+                let saved_err = libc::dup(stderr_fd);
+                if stdout_fd != libc::STDOUT_FILENO {
+                    libc::dup2(stdout_fd, libc::STDOUT_FILENO);
+                }
+                if saved_err >= 0 {
+                    libc::dup2(saved_err, libc::STDERR_FILENO);
+                    libc::close(saved_err);
+                }
+            } else {
+                if stdout_fd >= 0 && stdout_fd != libc::STDOUT_FILENO {
+                    libc::dup2(stdout_fd, libc::STDOUT_FILENO);
+                }
+                if stderr_fd >= 0 && stderr_fd != libc::STDERR_FILENO {
+                    libc::dup2(stderr_fd, libc::STDERR_FILENO);
+                }
+            }
+            libc::execve(wine_c.as_ptr(), argv.as_ptr(), envp.as_ptr());
             libc::_exit(127);
         }
     }
@@ -260,7 +291,7 @@ pub extern "system" fn Java_com_onisonge_exestart_controller_GameControllerBridg
 pub extern "system" fn Java_com_onisonge_exestart_controller_GameControllerBridge_gamepadSnapshot(
     env: JNIEnv,
     _class: JClass,
-) -> jobjectArray {
+) -> jintArray {
     // return IntArray (bukan jobjectArray) — signature JNI tetap jintArray
     catch_unwind(AssertUnwindSafe(|| {
         let snap: [i32; 8] = lock_ok(gamepad()).snapshot();
@@ -271,7 +302,7 @@ pub extern "system" fn Java_com_onisonge_exestart_controller_GameControllerBridg
         if env.set_int_array_region(&arr, 0, &snap).is_err() {
             return std::ptr::null_mut();
         }
-        arr.into_raw() as jobjectArray
+        arr.into_raw()
     }))
     .unwrap_or(std::ptr::null_mut())
 }
@@ -280,7 +311,7 @@ pub extern "system" fn Java_com_onisonge_exestart_controller_GameControllerBridg
 pub extern "system" fn Java_com_onisonge_exestart_controller_GameControllerBridge_drainGamepadEvents(
     env: JNIEnv,
     _class: JClass,
-) -> jobjectArray {
+) -> jintArray {
     catch_unwind(AssertUnwindSafe(|| {
         let drained = lock_ok(gamepad()).drain();
         let n = drained.len() * 3;
@@ -295,7 +326,7 @@ pub extern "system" fn Java_com_onisonge_exestart_controller_GameControllerBridg
         if env.set_int_array_region(&arr, 0, &buf).is_err() {
             return std::ptr::null_mut();
         }
-        arr.into_raw() as jobjectArray
+        arr.into_raw()
     }))
     .unwrap_or(std::ptr::null_mut())
 }
@@ -329,3 +360,122 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_stateTransition(
 }
 
 // kontrak dokumentasi: event key 0x01 = gamepad_state::EVENT_KEY (dipakai rev C)
+
+// ---------------- GameTrainerBridge (offline single-player cheat mode) ----------------
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerAttach(
+    _env: JNIEnv,
+    _class: JClass,
+    pid: jint,
+) -> jboolean {
+    catch_unwind(AssertUnwindSafe(|| {
+        let ok = lock_ok(trainer()).attach(pid).is_ok();
+        ok as jboolean
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerScanExactI32(
+    _env: JNIEnv,
+    _class: JClass,
+    value: jint,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        lock_ok(trainer()).scan_exact_i32(value).map(|n| n as jint).unwrap_or(-1)
+    }))
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerNarrowI32(
+    _env: JNIEnv,
+    _class: JClass,
+    mode: jint,
+    value: jint,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        let m = match NarrowMode::from_i32(mode) {
+            Some(m) => m,
+            None => return -1,
+        };
+        lock_ok(trainer()).narrow_i32(m, value).map(|n| n as jint).unwrap_or(-1)
+    }))
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerMatches(
+    env: JNIEnv,
+    _class: JClass,
+    limit: jint,
+) -> jlongArray {
+    catch_unwind(AssertUnwindSafe(|| {
+        let cap = limit.max(0) as usize;
+        let addrs: Vec<jlong> = lock_ok(trainer())
+            .matches
+            .iter()
+            .take(cap)
+            .map(|m| m.addr as jlong)
+            .collect();
+        let arr = match env.new_long_array(addrs.len() as i32) {
+            Ok(a) => a,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        if !addrs.is_empty() && env.set_long_array_region(&arr, 0, &addrs).is_err() {
+            return std::ptr::null_mut();
+        }
+        arr.into_raw()
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerWriteI32(
+    _env: JNIEnv,
+    _class: JClass,
+    addr: jlong,
+    value: jint,
+) -> jboolean {
+    catch_unwind(AssertUnwindSafe(|| {
+        let ok = lock_ok(trainer()).write_i32(addr as u64, value).is_ok();
+        ok as jboolean
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerFreezeSet(
+    _env: JNIEnv,
+    _class: JClass,
+    addr: jlong,
+    value: jint,
+    enabled: jboolean,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        lock_ok(trainer()).set_freeze(addr as u64, value, enabled != 0) as jint
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerFreezeTick(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        lock_ok(trainer()).freeze_tick() as jint
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_trainerClear(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        lock_ok(trainer()).clear();
+    }));
+}

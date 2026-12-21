@@ -33,14 +33,16 @@ impl GamepadState {
     pub fn event(&mut self, etype: u8, code: i32, value: i32) -> usize {
         match etype {
             EVENT_AXIS => {
-                let idx = code.clamp(0, 5) as usize;
-                let v = if idx >= 4 {
-                    // trigger 0..255
-                    value.clamp(0, 255) as i16
-                } else {
-                    value.clamp(-32768, 32767) as i16
-                };
-                self.axes[idx] = v;
+                if (0..=5).contains(&code) {
+                    let idx = code as usize;
+                    let v = if idx >= 4 {
+                        // trigger 0..255
+                        value.clamp(0, 255) as i16
+                    } else {
+                        value.clamp(-32768, 32767) as i16
+                    };
+                    self.axes[idx] = v;
+                }
             }
             EVENT_BUTTON => {
                 if code > 0 && code <= 0xFFFF {
@@ -119,7 +121,7 @@ mod tests {
         let mut g = GamepadState::default();
         let len = g.event(EVENT_AXIS, 99, 123);
         assert_eq!(len, 1);
-        assert_eq!(g.axes[0], 0);
+        assert_eq!(g.axes, [0; 6]);
     }
 
     #[test]

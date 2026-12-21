@@ -63,7 +63,7 @@ if [ ! -f "$CACHE/box64/.done" ]; then
     -DARM64=ON -DARM_DYNAREC=ON -DANDROID=ON -DTERMUX=ON \
     -DANDROID_ARM_MODE=arm \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DCMAKE_C_FLAGS="-Wl,-soname,libbox64.so"
+    -DCMAKE_C_FLAGS="-fPIC -Wl,-soname,libbox64.so -Wl,-z,max-page-size=16384"
   cmake --build "$CACHE/box64/build-android" -j"$(nproc)" --target box64
   "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded \
     -o "$JNILIBS/libbox64.so" "$CACHE/box64/build-android/box64"
@@ -89,7 +89,7 @@ if [ ! -f "$CACHE/box64-box32/.done" ] && [ -f "$CACHE/box64/.done" ]; then
       -DARM64=ON -DARM_DYNAREC=ON -DANDROID=ON -DTERMUX=ON \
       -DBOX32=ON \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-      -DCMAKE_C_FLAGS="-Wl,-soname,libbox64-32.so" \
+      -DCMAKE_C_FLAGS="-Wl,-soname,libbox64-32.so -Wl,-z,max-page-size=16384" \
       > "$CACHE/wine-status/box64-box32-configure.log" 2>&1 \
     && cmake --build "$CACHE/box64/build-android-box32" -j"$(nproc)" --target box64 \
       >> "$CACHE/wine-status/box64-box32-configure.log" 2>&1; then
@@ -228,23 +228,27 @@ fi
 if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
   if [ ! -f "$CACHE/wine-shim/.done" ]; then
     # kompilasi shim → object statis; di-link ke libwine via LDFLAGS
-    if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -c \
+    if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -c \
         "$ROOT/compat/posix_spawnp_shim.c" \
         -I"$ROOT/compat" -o "$CACHE/posix_spawn_shim.o" \
-        > "$WINE_STATUS/shim-compile.log" 2>&1; then
+        > "$WINE_STATUS/shim-compile.log" 2>&1 \
+      && "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -c \
+        "$ROOT/compat/android8_compat_shim.c" \
+        -I"$ROOT/compat" -o "$CACHE/android8_compat_shim.o" \
+        >> "$WINE_STATUS/shim-compile.log" 2>&1; then
       touch "$CACHE/wine-shim/.done"
     else
       echo "  shim gagal dikompilasi (lihat $WINE_STATUS/shim-compile.log)"
     fi
   fi
-  if [ -f "$CACHE/wine-shim/.done" ] && [ -f "$CACHE/posix_spawn_shim.o" ]; then
+  if [ -f "$CACHE/wine-shim/.done" ] && [ -f "$CACHE/posix_spawn_shim.o" ] && [ -f "$CACHE/android8_compat_shim.o" ]; then
     if run_exp "wine-api26-shim" bash -c '
         cd "$0/.." && rm -rf "$0/wine-build" && mkdir -p "$0/wine-build" && cd "$0/wine-build"
         export PATH="$1/bin:$PATH"
         export CC=aarch64-linux-android26-clang CXX=aarch64-linux-android26-clang++
         export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
-        export CFLAGS="-include $2/compat/posix_spawn_shim.h"
-        export LDFLAGS="$0/posix_spawn_shim.o"
+        export CFLAGS="${CFLAGS:-} -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
+        export LDFLAGS="${LDFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
         "$0/hangover/wine/configure" \
           --prefix="$0/wine-dist" \
           --host=aarch64-linux-android \

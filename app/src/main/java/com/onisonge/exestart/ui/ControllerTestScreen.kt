@@ -128,6 +128,7 @@ object ControllerTestScreen {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val pressed = router.pressedIds()
+            renderer.drawGroupHousings(canvas, resolved, 1.0f)
             for (rc in resolved) {
                 renderer.drawControl(canvas, rc, rc.spec.id in pressed, 1.0f)
                 if (rc.shape == "stick") {

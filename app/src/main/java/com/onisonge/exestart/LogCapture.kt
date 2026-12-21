@@ -4,38 +4,58 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import java.io.BufferedReader
-import java.io.File
 import java.io.InputStreamReader
+import java.util.ArrayDeque
 
-/** Streaming stdout/stderr proses Wine ke UI. */
-class LogCapture {
+/**
+ * Streaming stdout/stderr proses Wine ke UI (thread-safe & bounded ring buffer).
+ * Fix bug sebelumnya: mutableListOf() tanpa sinkronisasi (race condition antara
+ * thread stdout & stderr) serta pertumbuhan memori tak terbatas (risiko OOM di Android 8).
+ */
+class LogCapture(private val maxLines: Int = DEFAULT_MAX_LINES) {
     private val _lines = MutableSharedFlow<String>(
-        replay = 200, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        replay = 200,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     val lines: SharedFlow<String> = _lines
-    val history = mutableListOf<String>()
 
-    suspend fun attach(process: Process) {
-        val out = Thread {
-            try {
-                BufferedReader(InputStreamReader(process.inputStream)).forEachLine {
-                    history.add(it); _lines.tryEmit(it)
-                }
-            } catch (_: Exception) {}
+    private val lock = Any()
+    private val ring = ArrayDeque<String>(maxLines.coerceAtLeast(16))
+
+    private fun record(line: String) {
+        synchronized(lock) {
+            if (ring.size >= maxLines) ring.removeFirst()
+            ring.addLast(line)
         }
-        val err = Thread {
-            try {
-                BufferedReader(InputStreamReader(process.errorStream)).forEachLine {
-                    history.add(it); _lines.tryEmit(it)
-                }
-            } catch (_: Exception) {}
-        }
-        out.start(); err.start()
-        out.join(); err.join()
+        _lines.tryEmit(line)
     }
 
-    fun export(): String = history.joinToString("\n")
+    suspend fun attach(process: Process) {
+        val out = Thread({
+            try {
+                BufferedReader(InputStreamReader(process.inputStream)).forEachLine { record(it) }
+            } catch (_: Exception) {}
+        }, "exestart-stdout")
+        val err = Thread({
+            try {
+                BufferedReader(InputStreamReader(process.errorStream)).forEachLine { record(it) }
+            } catch (_: Exception) {}
+        }, "exestart-stderr")
+        out.start()
+        err.start()
+        out.join()
+        err.join()
+    }
 
-    fun emit(line: String) {
-        history.add(line); _lines.tryEmit(line)
+    fun snapshot(): List<String> = synchronized(lock) { ring.toList() }
+
+    fun export(): String = synchronized(lock) { ring.joinToString("\n") }
+
+    fun emit(line: String) = record(line)
+
+    fun clear() = synchronized(lock) { ring.clear() }
+
+    companion object {
+        const val DEFAULT_MAX_LINES = 2000
     }
 }

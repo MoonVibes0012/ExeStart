@@ -25,10 +25,12 @@ object PeValidatorExt {
             0x8664 -> "x86_64 · PE32+"
             0x014C -> "x86 · PE32"
             0xAA64 -> "ARM64 · PE32+"
+            0xA641 -> "ARM64EC · PE32+"
+            0x01C4 -> "ARMv7 Thumb-2 · PE32"
             else -> null
         }
 
-        val isSupported: Boolean get() = machine == 0x8664 || machine == 0x014C
+        val isSupported: Boolean get() = machine == 0x8664 || machine == 0x014C || machine == 0xAA64 || machine == 0xA641
 
         /**
          * Warning saat tap Run (Config) — severity: error = blok,
@@ -40,7 +42,7 @@ object PeValidatorExt {
                 out.add(Warning(error = true, message = "Bukan file .exe yang valid"))
                 return out
             }
-            if (size > sizeLimitMb * 1024 * 1024) {
+            if (size.toLong() > sizeLimitMb.toLong() * 1024L * 1024L) {
                 out.add(Warning(error = true, message = "File > $sizeLimitMb MB — terlalu besar"))
             }
             if (archName == null) {
@@ -56,7 +58,13 @@ object PeValidatorExt {
                 out.add(Warning(error = true, message = "Anti-cheat terdeteksi — tidak akan jalan"))
             }
             if (machine == 0x014C) {
-                out.add(Warning(error = false, message = "32-bit .exe — butuh Box86 (rev B/C)"))
+                out.add(Warning(error = false, message = "32-bit .exe — butuh Box86/BOX32 atau WoW64"))
+            }
+            if (machine == 0xAA64 || machine == 0xA641) {
+                out.add(Warning(error = false, message = "Native ARM64/ARM64EC PE — bisa jalan di Hangover Wine tanpa JIT x86"))
+            }
+            if (machine == 0x01C4) {
+                out.add(Warning(error = true, message = "ARMv7 Thumb-2 PE — ABI armeabi-v7a belum dibundel"))
             }
             if (isGUI) {
                 out.add(Warning(error = false, message = "GUI Win32 — tampilan menyusul di rev C"))

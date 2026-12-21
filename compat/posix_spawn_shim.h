@@ -60,7 +60,7 @@
 
 /* --- tipe: file actions, slot tetap (tanpa malloc; kapasitas 16 aksi) --- */
 #define EXESTART_SPAWN_MAX_ACTIONS 16
-#define EXESTART_SPAWN_PATH_MAX 96
+#define EXESTART_SPAWN_PATH_MAX 256
 
 typedef struct {
     int __count;

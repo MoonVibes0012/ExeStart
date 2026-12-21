@@ -32,11 +32,12 @@ static int execvp_env(const char *file, char *const argv[], char *const envp[]) 
     while (1) {
         const char *colon = strchr(p, ':');
         size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
-        if (dlen == 0) { p = "/usr/local/bin:/usr/bin:/bin"; dlen = strlen(p); colon = NULL; } /* empty entry = cwd */
-        if (dlen + 1 + flen + 1 > sizeof(buf)) { if (!colon) break; p = colon + 1; continue; }
-        memcpy(buf, p, dlen);
-        if (buf[dlen - 1] != '/') buf[dlen++] = '/';
-        memcpy(buf + dlen, file, flen); buf[dlen + flen] = '\0';
+        const char *dir = (dlen == 0) ? "." : p;
+        size_t eff_len = (dlen == 0) ? 1 : dlen; /* POSIX: empty PATH entry = cwd */
+        if (eff_len + 1 + flen + 1 > sizeof(buf)) { if (!colon) break; p = colon + 1; continue; }
+        memcpy(buf, dir, eff_len);
+        if (buf[eff_len - 1] != '/') buf[eff_len++] = '/';
+        memcpy(buf + eff_len, file, flen); buf[eff_len + flen] = '\0';
         execve(buf, argv, envp ? envp : environ);
         if (errno != ENOEXEC && errno != ENOENT) return -1;
         if (!colon) break;

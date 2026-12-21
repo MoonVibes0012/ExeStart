@@ -1,104 +1,748 @@
 {
-  "version": 1,
+  "version": 2,
   "presets": {
     "xbox": {
-      "version": 1,
+      "version": 2,
       "name": "Xbox",
       "controls": [
-        {"id": "LSTICK", "type": "stick", "x": 0.14, "y": 0.78, "axes": [1, 0], "click": 64},
-        {"id": "RSTICK", "type": "stick", "x": 0.72, "y": 0.78, "axes": [3, 2], "click": 128},
-        {"id": "A", "type": "button", "x": 0.905, "y": 0.64, "label": "A", "code": 4096, "shape": "circle"},
-        {"id": "B", "type": "button", "x": 0.835, "y": 0.55, "label": "B", "code": 8192, "shape": "circle"},
-        {"id": "X", "type": "button", "x": 0.835, "y": 0.73, "label": "X", "code": 16384, "shape": "circle"},
-        {"id": "Y", "type": "button", "x": 0.905, "y": 0.46, "label": "Y", "code": 32768, "shape": "circle"},
-        {"id": "DPAD_U", "type": "dpad", "x": 0.13, "y": 0.47, "code": 1, "shape": "arrow", "dir": "up"},
-        {"id": "DPAD_D", "type": "dpad", "x": 0.13, "y": 0.61, "code": 2, "shape": "arrow", "dir": "down"},
-        {"id": "DPAD_L", "type": "dpad", "x": 0.055, "y": 0.54, "code": 4, "shape": "arrow", "dir": "left"},
-        {"id": "DPAD_R", "type": "dpad", "x": 0.205, "y": 0.54, "code": 8, "shape": "arrow", "dir": "right"},
-        {"id": "LB", "type": "button", "x": 0.17, "y": 0.13, "label": "LB", "code": 256, "shape": "rrect"},
-        {"id": "RB", "type": "button", "x": 0.72, "y": 0.13, "label": "RB", "code": 512, "shape": "rrect"},
-        {"id": "LT", "type": "button", "x": 0.27, "y": 0.13, "label": "LT", "code": 4, "shape": "rrect", "trigger": true},
-        {"id": "RT", "type": "button", "x": 0.62, "y": 0.13, "label": "RT", "code": 5, "shape": "rrect", "trigger": true},
-        {"id": "SELECT", "type": "button", "x": 0.41, "y": 0.13, "label": "SELECT", "code": 32, "shape": "rrect"},
-        {"id": "START", "type": "button", "x": 0.52, "y": 0.13, "label": "START", "code": 16, "shape": "rrect"},
-        {"id": "GUIDE", "type": "button", "x": 0.465, "y": 0.24, "label": "GUI", "code": 1024, "shape": "circle"},
-        {"id": "KB", "type": "action", "x": 0.055, "y": 0.30, "action": "keyboard"},
-        {"id": "EXIT", "type": "action", "x": 0.955, "y": 0.06, "action": "exit"}
+        {
+          "id": "EXIT",
+          "type": "action",
+          "x": 0.1,
+          "y": 0.09,
+          "label": "EXIT",
+          "shape": "rrect",
+          "action": "exit"
+        },
+        {
+          "id": "KB",
+          "type": "action",
+          "x": 0.9,
+          "y": 0.09,
+          "label": "KB",
+          "shape": "rrect",
+          "action": "keyboard"
+        },
+        {
+          "id": "LB",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.12,
+          "label": "LB",
+          "code": 256,
+          "shape": "rrect"
+        },
+        {
+          "id": "GUIDE",
+          "type": "button",
+          "x": 0.5,
+          "y": 0.17,
+          "label": "GUI",
+          "code": 1024,
+          "shape": "circle",
+          "size": 1.15
+        },
+        {
+          "id": "RB",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.12,
+          "label": "RB",
+          "code": 512,
+          "shape": "rrect"
+        },
+        {
+          "id": "LT",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.29,
+          "label": "LT",
+          "code": 4,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "SELECT",
+          "type": "button",
+          "x": 0.42,
+          "y": 0.36,
+          "label": "SELECT",
+          "code": 32,
+          "shape": "rrect"
+        },
+        {
+          "id": "START",
+          "type": "button",
+          "x": 0.58,
+          "y": 0.36,
+          "label": "START",
+          "code": 16,
+          "shape": "rrect"
+        },
+        {
+          "id": "RT",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.29,
+          "label": "RT",
+          "code": 5,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "DPAD_U",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.4,
+          "code": 1,
+          "shape": "arrow",
+          "dir": "up"
+        },
+        {
+          "id": "DPAD_D",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.72,
+          "code": 2,
+          "shape": "arrow",
+          "dir": "down"
+        },
+        {
+          "id": "DPAD_L",
+          "type": "dpad",
+          "x": 0.055,
+          "y": 0.56,
+          "code": 4,
+          "shape": "arrow",
+          "dir": "left"
+        },
+        {
+          "id": "DPAD_R",
+          "type": "dpad",
+          "x": 0.185,
+          "y": 0.56,
+          "code": 8,
+          "shape": "arrow",
+          "dir": "right"
+        },
+        {
+          "id": "Y",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.38,
+          "label": "Y",
+          "code": 32768,
+          "shape": "circle"
+        },
+        {
+          "id": "X",
+          "type": "button",
+          "x": 0.8,
+          "y": 0.56,
+          "label": "X",
+          "code": 16384,
+          "shape": "circle"
+        },
+        {
+          "id": "B",
+          "type": "button",
+          "x": 0.955,
+          "y": 0.56,
+          "label": "B",
+          "code": 8192,
+          "shape": "circle"
+        },
+        {
+          "id": "A",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.74,
+          "label": "A",
+          "code": 4096,
+          "shape": "circle"
+        },
+        {
+          "id": "LSTICK",
+          "type": "stick",
+          "x": 0.35,
+          "y": 0.77,
+          "axes": [
+            1,
+            0
+          ],
+          "click": 64,
+          "size": 1.18
+        },
+        {
+          "id": "RSTICK",
+          "type": "stick",
+          "x": 0.65,
+          "y": 0.77,
+          "axes": [
+            3,
+            2
+          ],
+          "click": 128,
+          "size": 1.18
+        }
       ]
     },
     "ps": {
-      "version": 1,
+      "version": 2,
       "name": "PlayStation",
       "controls": [
-        {"id": "LSTICK", "type": "stick", "x": 0.14, "y": 0.78, "axes": [1, 0], "click": 64},
-        {"id": "RSTICK", "type": "stick", "x": 0.72, "y": 0.78, "axes": [3, 2], "click": 128},
-        {"id": "CROSS", "type": "button", "x": 0.905, "y": 0.64, "label": "X", "code": 4096, "shape": "circle"},
-        {"id": "CIRCLE", "type": "button", "x": 0.835, "y": 0.55, "label": "O", "code": 8192, "shape": "circle"},
-        {"id": "SQUARE", "type": "button", "x": 0.835, "y": 0.73, "label": "SQ", "code": 16384, "shape": "circle"},
-        {"id": "TRIANGLE", "type": "button", "x": 0.905, "y": 0.46, "label": "TR", "code": 32768, "shape": "circle"},
-        {"id": "DPAD_U", "type": "dpad", "x": 0.13, "y": 0.47, "code": 1, "shape": "arrow", "dir": "up"},
-        {"id": "DPAD_D", "type": "dpad", "x": 0.13, "y": 0.61, "code": 2, "shape": "arrow", "dir": "down"},
-        {"id": "DPAD_L", "type": "dpad", "x": 0.055, "y": 0.54, "code": 4, "shape": "arrow", "dir": "left"},
-        {"id": "DPAD_R", "type": "dpad", "x": 0.205, "y": 0.54, "code": 8, "shape": "arrow", "dir": "right"},
-        {"id": "LB", "type": "button", "x": 0.17, "y": 0.13, "label": "L1", "code": 256, "shape": "rrect"},
-        {"id": "RB", "type": "button", "x": 0.72, "y": 0.13, "label": "R1", "code": 512, "shape": "rrect"},
-        {"id": "LT", "type": "button", "x": 0.27, "y": 0.13, "label": "L2", "code": 4, "shape": "rrect", "trigger": true},
-        {"id": "RT", "type": "button", "x": 0.62, "y": 0.13, "label": "R2", "code": 5, "shape": "rrect", "trigger": true},
-        {"id": "SELECT", "type": "button", "x": 0.41, "y": 0.13, "label": "SHARE", "code": 32, "shape": "rrect"},
-        {"id": "START", "type": "button", "x": 0.52, "y": 0.13, "label": "OPTIONS", "code": 16, "shape": "rrect"},
-        {"id": "GUIDE", "type": "button", "x": 0.465, "y": 0.24, "label": "PS", "code": 1024, "shape": "circle"},
-        {"id": "KB", "type": "action", "x": 0.055, "y": 0.30, "action": "keyboard"},
-        {"id": "EXIT", "type": "action", "x": 0.955, "y": 0.06, "action": "exit"}
+        {
+          "id": "EXIT",
+          "type": "action",
+          "x": 0.1,
+          "y": 0.09,
+          "label": "EXIT",
+          "shape": "rrect",
+          "action": "exit"
+        },
+        {
+          "id": "KB",
+          "type": "action",
+          "x": 0.9,
+          "y": 0.09,
+          "label": "KB",
+          "shape": "rrect",
+          "action": "keyboard"
+        },
+        {
+          "id": "LB",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.12,
+          "label": "L1",
+          "code": 256,
+          "shape": "rrect"
+        },
+        {
+          "id": "GUIDE",
+          "type": "button",
+          "x": 0.5,
+          "y": 0.17,
+          "label": "PS",
+          "code": 1024,
+          "shape": "circle",
+          "size": 1.15
+        },
+        {
+          "id": "RB",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.12,
+          "label": "R1",
+          "code": 512,
+          "shape": "rrect"
+        },
+        {
+          "id": "LT",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.29,
+          "label": "L2",
+          "code": 4,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "SELECT",
+          "type": "button",
+          "x": 0.42,
+          "y": 0.36,
+          "label": "SHARE",
+          "code": 32,
+          "shape": "rrect"
+        },
+        {
+          "id": "START",
+          "type": "button",
+          "x": 0.58,
+          "y": 0.36,
+          "label": "OPTIONS",
+          "code": 16,
+          "shape": "rrect"
+        },
+        {
+          "id": "RT",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.29,
+          "label": "R2",
+          "code": 5,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "DPAD_U",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.4,
+          "code": 1,
+          "shape": "arrow",
+          "dir": "up"
+        },
+        {
+          "id": "DPAD_D",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.72,
+          "code": 2,
+          "shape": "arrow",
+          "dir": "down"
+        },
+        {
+          "id": "DPAD_L",
+          "type": "dpad",
+          "x": 0.055,
+          "y": 0.56,
+          "code": 4,
+          "shape": "arrow",
+          "dir": "left"
+        },
+        {
+          "id": "DPAD_R",
+          "type": "dpad",
+          "x": 0.185,
+          "y": 0.56,
+          "code": 8,
+          "shape": "arrow",
+          "dir": "right"
+        },
+        {
+          "id": "TRIANGLE",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.38,
+          "label": "TR",
+          "code": 32768,
+          "shape": "circle"
+        },
+        {
+          "id": "SQUARE",
+          "type": "button",
+          "x": 0.8,
+          "y": 0.56,
+          "label": "SQ",
+          "code": 16384,
+          "shape": "circle"
+        },
+        {
+          "id": "CIRCLE",
+          "type": "button",
+          "x": 0.955,
+          "y": 0.56,
+          "label": "O",
+          "code": 8192,
+          "shape": "circle"
+        },
+        {
+          "id": "CROSS",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.74,
+          "label": "X",
+          "code": 4096,
+          "shape": "circle"
+        },
+        {
+          "id": "LSTICK",
+          "type": "stick",
+          "x": 0.35,
+          "y": 0.77,
+          "axes": [
+            1,
+            0
+          ],
+          "click": 64,
+          "size": 1.18
+        },
+        {
+          "id": "RSTICK",
+          "type": "stick",
+          "x": 0.65,
+          "y": 0.77,
+          "axes": [
+            3,
+            2
+          ],
+          "click": 128,
+          "size": 1.18
+        }
       ]
     },
     "switch": {
-      "version": 1,
+      "version": 2,
       "name": "Switch Pro",
       "controls": [
-        {"id": "LSTICK", "type": "stick", "x": 0.14, "y": 0.78, "axes": [1, 0], "click": 64},
-        {"id": "RSTICK", "type": "stick", "x": 0.72, "y": 0.78, "axes": [3, 2], "click": 128},
-        {"id": "A", "type": "button", "x": 0.905, "y": 0.55, "label": "A", "code": 4096, "shape": "circle"},
-        {"id": "B", "type": "button", "x": 0.835, "y": 0.64, "label": "B", "code": 8192, "shape": "circle"},
-        {"id": "X", "type": "button", "x": 0.905, "y": 0.73, "label": "X", "code": 16384, "shape": "circle"},
-        {"id": "Y", "type": "button", "x": 0.835, "y": 0.46, "label": "Y", "code": 32768, "shape": "circle"},
-        {"id": "DPAD_U", "type": "dpad", "x": 0.13, "y": 0.47, "code": 1, "shape": "arrow", "dir": "up"},
-        {"id": "DPAD_D", "type": "dpad", "x": 0.13, "y": 0.61, "code": 2, "shape": "arrow", "dir": "down"},
-        {"id": "DPAD_L", "type": "dpad", "x": 0.055, "y": 0.54, "code": 4, "shape": "arrow", "dir": "left"},
-        {"id": "DPAD_R", "type": "dpad", "x": 0.205, "y": 0.54, "code": 8, "shape": "arrow", "dir": "right"},
-        {"id": "LB", "type": "button", "x": 0.17, "y": 0.13, "label": "L", "code": 256, "shape": "rrect"},
-        {"id": "RB", "type": "button", "x": 0.72, "y": 0.13, "label": "R", "code": 512, "shape": "rrect"},
-        {"id": "LT", "type": "button", "x": 0.27, "y": 0.13, "label": "ZL", "code": 4, "shape": "rrect", "trigger": true},
-        {"id": "RT", "type": "button", "x": 0.62, "y": 0.13, "label": "ZR", "code": 5, "shape": "rrect", "trigger": true},
-        {"id": "SELECT", "type": "button", "x": 0.41, "y": 0.13, "label": "MINUS", "code": 32, "shape": "rrect"},
-        {"id": "START", "type": "button", "x": 0.52, "y": 0.13, "label": "PLUS", "code": 16, "shape": "rrect"},
-        {"id": "GUIDE", "type": "button", "x": 0.465, "y": 0.24, "label": "HOME", "code": 1024, "shape": "circle"},
-        {"id": "KB", "type": "action", "x": 0.055, "y": 0.30, "action": "keyboard"},
-        {"id": "EXIT", "type": "action", "x": 0.955, "y": 0.06, "action": "exit"}
+        {
+          "id": "EXIT",
+          "type": "action",
+          "x": 0.1,
+          "y": 0.09,
+          "label": "EXIT",
+          "shape": "rrect",
+          "action": "exit"
+        },
+        {
+          "id": "KB",
+          "type": "action",
+          "x": 0.9,
+          "y": 0.09,
+          "label": "KB",
+          "shape": "rrect",
+          "action": "keyboard"
+        },
+        {
+          "id": "LB",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.12,
+          "label": "L",
+          "code": 256,
+          "shape": "rrect"
+        },
+        {
+          "id": "GUIDE",
+          "type": "button",
+          "x": 0.5,
+          "y": 0.17,
+          "label": "HOME",
+          "code": 1024,
+          "shape": "circle",
+          "size": 1.15
+        },
+        {
+          "id": "RB",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.12,
+          "label": "R",
+          "code": 512,
+          "shape": "rrect"
+        },
+        {
+          "id": "LT",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.29,
+          "label": "ZL",
+          "code": 4,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "SELECT",
+          "type": "button",
+          "x": 0.42,
+          "y": 0.36,
+          "label": "MINUS",
+          "code": 32,
+          "shape": "rrect"
+        },
+        {
+          "id": "START",
+          "type": "button",
+          "x": 0.58,
+          "y": 0.36,
+          "label": "PLUS",
+          "code": 16,
+          "shape": "rrect"
+        },
+        {
+          "id": "RT",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.29,
+          "label": "ZR",
+          "code": 5,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "DPAD_U",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.4,
+          "code": 1,
+          "shape": "arrow",
+          "dir": "up"
+        },
+        {
+          "id": "DPAD_D",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.72,
+          "code": 2,
+          "shape": "arrow",
+          "dir": "down"
+        },
+        {
+          "id": "DPAD_L",
+          "type": "dpad",
+          "x": 0.055,
+          "y": 0.56,
+          "code": 4,
+          "shape": "arrow",
+          "dir": "left"
+        },
+        {
+          "id": "DPAD_R",
+          "type": "dpad",
+          "x": 0.185,
+          "y": 0.56,
+          "code": 8,
+          "shape": "arrow",
+          "dir": "right"
+        },
+        {
+          "id": "X",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.38,
+          "label": "X",
+          "code": 16384,
+          "shape": "circle"
+        },
+        {
+          "id": "Y",
+          "type": "button",
+          "x": 0.8,
+          "y": 0.56,
+          "label": "Y",
+          "code": 32768,
+          "shape": "circle"
+        },
+        {
+          "id": "A",
+          "type": "button",
+          "x": 0.955,
+          "y": 0.56,
+          "label": "A",
+          "code": 4096,
+          "shape": "circle"
+        },
+        {
+          "id": "B",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.74,
+          "label": "B",
+          "code": 8192,
+          "shape": "circle"
+        },
+        {
+          "id": "LSTICK",
+          "type": "stick",
+          "x": 0.35,
+          "y": 0.77,
+          "axes": [
+            1,
+            0
+          ],
+          "click": 64,
+          "size": 1.18
+        },
+        {
+          "id": "RSTICK",
+          "type": "stick",
+          "x": 0.65,
+          "y": 0.77,
+          "axes": [
+            3,
+            2
+          ],
+          "click": 128,
+          "size": 1.18
+        }
       ]
     },
     "generic": {
-      "version": 1,
+      "version": 2,
       "name": "Generic",
       "controls": [
-        {"id": "LSTICK", "type": "stick", "x": 0.14, "y": 0.78, "axes": [1, 0], "click": 64},
-        {"id": "RSTICK", "type": "stick", "x": 0.72, "y": 0.78, "axes": [3, 2], "click": 128},
-        {"id": "B1", "type": "button", "x": 0.905, "y": 0.64, "label": "1", "code": 4096, "shape": "circle"},
-        {"id": "B2", "type": "button", "x": 0.835, "y": 0.55, "label": "2", "code": 8192, "shape": "circle"},
-        {"id": "B3", "type": "button", "x": 0.835, "y": 0.73, "label": "3", "code": 16384, "shape": "circle"},
-        {"id": "B4", "type": "button", "x": 0.905, "y": 0.46, "label": "4", "code": 32768, "shape": "circle"},
-        {"id": "DPAD_U", "type": "dpad", "x": 0.13, "y": 0.47, "code": 1, "shape": "arrow", "dir": "up"},
-        {"id": "DPAD_D", "type": "dpad", "x": 0.13, "y": 0.61, "code": 2, "shape": "arrow", "dir": "down"},
-        {"id": "DPAD_L", "type": "dpad", "x": 0.055, "y": 0.54, "code": 4, "shape": "arrow", "dir": "left"},
-        {"id": "DPAD_R", "type": "dpad", "x": 0.205, "y": 0.54, "code": 8, "shape": "arrow", "dir": "right"},
-        {"id": "LB", "type": "button", "x": 0.17, "y": 0.13, "label": "L1", "code": 256, "shape": "rrect"},
-        {"id": "RB", "type": "button", "x": 0.72, "y": 0.13, "label": "R1", "code": 512, "shape": "rrect"},
-        {"id": "LT", "type": "button", "x": 0.27, "y": 0.13, "label": "L2", "code": 4, "shape": "rrect", "trigger": true},
-        {"id": "RT", "type": "button", "x": 0.62, "y": 0.13, "label": "R2", "code": 5, "shape": "rrect", "trigger": true},
-        {"id": "SELECT", "type": "button", "x": 0.41, "y": 0.13, "label": "SEL", "code": 32, "shape": "rrect"},
-        {"id": "START", "type": "button", "x": 0.52, "y": 0.13, "label": "STA", "code": 16, "shape": "rrect"},
-        {"id": "GUIDE", "type": "button", "x": 0.465, "y": 0.24, "label": "G", "code": 1024, "shape": "circle"},
-        {"id": "KB", "type": "action", "x": 0.055, "y": 0.30, "action": "keyboard"},
-        {"id": "EXIT", "type": "action", "x": 0.955, "y": 0.06, "action": "exit"}
+        {
+          "id": "EXIT",
+          "type": "action",
+          "x": 0.1,
+          "y": 0.09,
+          "label": "EXIT",
+          "shape": "rrect",
+          "action": "exit"
+        },
+        {
+          "id": "KB",
+          "type": "action",
+          "x": 0.9,
+          "y": 0.09,
+          "label": "KB",
+          "shape": "rrect",
+          "action": "keyboard"
+        },
+        {
+          "id": "LB",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.12,
+          "label": "L1",
+          "code": 256,
+          "shape": "rrect"
+        },
+        {
+          "id": "GUIDE",
+          "type": "button",
+          "x": 0.5,
+          "y": 0.17,
+          "label": "G",
+          "code": 1024,
+          "shape": "circle",
+          "size": 1.15
+        },
+        {
+          "id": "RB",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.12,
+          "label": "R1",
+          "code": 512,
+          "shape": "rrect"
+        },
+        {
+          "id": "LT",
+          "type": "button",
+          "x": 0.27,
+          "y": 0.29,
+          "label": "L2",
+          "code": 4,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "SELECT",
+          "type": "button",
+          "x": 0.42,
+          "y": 0.36,
+          "label": "SEL",
+          "code": 32,
+          "shape": "rrect"
+        },
+        {
+          "id": "START",
+          "type": "button",
+          "x": 0.58,
+          "y": 0.36,
+          "label": "STA",
+          "code": 16,
+          "shape": "rrect"
+        },
+        {
+          "id": "RT",
+          "type": "button",
+          "x": 0.73,
+          "y": 0.29,
+          "label": "R2",
+          "code": 5,
+          "shape": "rrect",
+          "trigger": true
+        },
+        {
+          "id": "DPAD_U",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.4,
+          "code": 1,
+          "shape": "arrow",
+          "dir": "up"
+        },
+        {
+          "id": "DPAD_D",
+          "type": "dpad",
+          "x": 0.12,
+          "y": 0.72,
+          "code": 2,
+          "shape": "arrow",
+          "dir": "down"
+        },
+        {
+          "id": "DPAD_L",
+          "type": "dpad",
+          "x": 0.055,
+          "y": 0.56,
+          "code": 4,
+          "shape": "arrow",
+          "dir": "left"
+        },
+        {
+          "id": "DPAD_R",
+          "type": "dpad",
+          "x": 0.185,
+          "y": 0.56,
+          "code": 8,
+          "shape": "arrow",
+          "dir": "right"
+        },
+        {
+          "id": "B4",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.38,
+          "label": "4",
+          "code": 32768,
+          "shape": "circle"
+        },
+        {
+          "id": "B3",
+          "type": "button",
+          "x": 0.8,
+          "y": 0.56,
+          "label": "3",
+          "code": 16384,
+          "shape": "circle"
+        },
+        {
+          "id": "B2",
+          "type": "button",
+          "x": 0.955,
+          "y": 0.56,
+          "label": "2",
+          "code": 8192,
+          "shape": "circle"
+        },
+        {
+          "id": "B1",
+          "type": "button",
+          "x": 0.88,
+          "y": 0.74,
+          "label": "1",
+          "code": 4096,
+          "shape": "circle"
+        },
+        {
+          "id": "LSTICK",
+          "type": "stick",
+          "x": 0.35,
+          "y": 0.77,
+          "axes": [
+            1,
+            0
+          ],
+          "click": 64,
+          "size": 1.18
+        },
+        {
+          "id": "RSTICK",
+          "type": "stick",
+          "x": 0.65,
+          "y": 0.77,
+          "axes": [
+            3,
+            2
+          ],
+          "click": 128,
+          "size": 1.18
+        }
       ]
     }
   }
