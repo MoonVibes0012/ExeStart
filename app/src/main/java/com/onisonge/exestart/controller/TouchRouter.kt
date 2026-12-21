@@ -1,6 +1,7 @@
 package com.onisonge.exestart.controller
 
 import kotlin.math.atan2
+import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -87,8 +88,8 @@ class TouchRouter(
                     // Rescale radial [DEADZONE..1] → [0..1] agar respons halus
                     val rescaled = ((normMag - RADIAL_DEADZONE) / (1f - RADIAL_DEADZONE)).coerceIn(0f, 1f)
                     val angle = atan2(dy, dx)
-                    val outH = (cos(angle) * rescaled * AXIS_MAX).toInt().coerceIn(-AXIS_MAX, AXIS_MAX)
-                    val outV = (sin(angle) * rescaled * AXIS_MAX).toInt().coerceIn(-AXIS_MAX, AXIS_MAX)
+                    val outH = (cos(angle) * rescaled * AXIS_MAX).roundToInt().coerceIn(-AXIS_MAX, AXIS_MAX)
+                    val outV = (sin(angle) * rescaled * AXIS_MAX).roundToInt().coerceIn(-AXIS_MAX, AXIS_MAX)
                     outV to outH
                 }
                 stickStates[t.rc.spec.id] = StickState(v, h, dx, dy)
