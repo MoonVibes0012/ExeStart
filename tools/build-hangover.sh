@@ -125,7 +125,7 @@ fi
 
 echo "[3/4] wine bionic rev B — eksperimen berlapis non-fatal (lihat docs/WINE_ANDROID8_MIGRATION.md)"
 WINE_STATUS="$WINE_STATUS_ROOT"
-mkdir -p "$WINE_STATUS" "$CACHE/wine-tools" "$CACHE/wine-build" "$CACHE/wine-dist"
+mkdir -p "$WINE_STATUS" "$CACHE/wine-tools" "$CACHE/wine-build" "$CACHE/wine-dist" "$CACHE/wine-shim"
 
 exp_status() { # exp_status <nama> <ok|fail> <durasi-det>
   printf '{"exp":"%s","result":"%s","seconds":%s,"end":"%s"}\n' \
