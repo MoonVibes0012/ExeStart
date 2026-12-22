@@ -244,8 +244,9 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     if !ld_val.is_empty() {
         if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) { env_strings.push(s); }
     }
-    // Wiring runtime Wine (BH-22): tunjuk wineserver berdampingan dengan loader + direktori
-    // DLL relatif loader; hanya bila belum di-set oleh pemanggil. Tidak mengganti WINEPREFIX.
+    // Wiring runtime Wine (BH-22/BH-32): wineserver berdampingan dengan loader;
+    // WINEDLLPATH mencakup native dir, ekstraksi filesDir/wine (aset APK), dan
+    // prefix lib/wine. Hanya bila belum di-set oleh pemanggil. Tidak mengganti WINEPREFIX.
     if let Some(ref wd) = wine_dir {
         let ws = std::path::Path::new(wd).join("libwineserver.so");
         if ws.exists() && std::env::var_os("WINESERVER").is_none() {
@@ -253,8 +254,48 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
                 env_strings.push(s);
             }
         }
-        if std::env::var_os("WINEDLLPATH").is_none() {
-            if let Ok(s) = CString::new(format!("WINEDLLPATH={wd}")) {
+    }
+    if std::env::var_os("WINESERVER").is_none() && !prefix_str.is_empty() {
+        for rel in ["wine/libwineserver.so", "wine/aarch64-unix/libwineserver.so"] {
+            let cand = std::path::Path::new(&prefix_str).join("..").join(rel);
+            if cand.exists() {
+                if let Ok(s) = CString::new(format!("WINESERVER={}", cand.to_string_lossy())) {
+                    env_strings.push(s);
+                }
+                break;
+            }
+        }
+    }
+    if std::env::var_os("WINEDLLPATH").is_none() {
+        let mut dll_paths: Vec<String> = Vec::new();
+        if let Some(ref wd) = wine_dir {
+            dll_paths.push(wd.clone());
+            for rel in ["../lib/wine/aarch64-unix", "../lib/wine/aarch64-windows"] {
+                let cand = std::path::Path::new(wd).join(rel);
+                if cand.exists() {
+                    dll_paths.push(cand.to_string_lossy().into_owned());
+                }
+            }
+        }
+        if !prefix_str.is_empty() {
+            for rel in [
+                "wine/aarch64-unix",
+                "wine/aarch64-windows",
+                "wine/lib/wine/aarch64-unix",
+                "wine/lib/wine/aarch64-windows",
+            ] {
+                let cand = std::path::Path::new(&prefix_str).join("..").join(rel);
+                if cand.exists() {
+                    dll_paths.push(cand.to_string_lossy().into_owned());
+                }
+            }
+        }
+        if !dll_paths.is_empty() {
+            let merged = dll_paths.iter().collect::<std::collections::BTreeSet<_>>().iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+                .join(":");
+            if let Ok(s) = CString::new(format!("WINEDLLPATH={merged}")) {
                 env_strings.push(s);
             }
         }

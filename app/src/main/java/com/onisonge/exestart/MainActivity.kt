@@ -827,6 +827,14 @@ class MainActivity : Activity() {
         pushLog("[ExeStart] menjalankan ${exe.name} via ${wineBin.name}...")
         runJob = scope.launch(Dispatchers.IO) {
             val args = splitArgs(argLine)
+            // BH-32: ekstrak aset Wine ke filesDir sebelum fork; assets tidak bisa
+            // dijadikan WINEDLLPATH langsung oleh loader bionic.
+            val runtimeDir = try {
+                prefixMgr.ensureRuntime().absolutePath
+            } catch (t: Throwable) {
+                "(ekstraksi aset Wine gagal: ${t.javaClass.simpleName})"
+            }
+            pushLog("wine runtime: $runtimeDir")
             val pOut = android.os.ParcelFileDescriptor.createPipe()
             val pErr = android.os.ParcelFileDescriptor.createPipe()
             synchronized(activePipes) {
