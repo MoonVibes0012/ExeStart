@@ -9,6 +9,9 @@ package com.onisonge.exestart
  */
 object PeValidatorExt {
 
+    init { PeValidatorExtLoader }
+
+
     data class ExtResult(
         val valid: Boolean,
         val machine: Int,
@@ -78,7 +81,74 @@ object PeValidatorExt {
 
     data class Warning(val error: Boolean, val message: String)
 
-    external fun validateExt(data: ByteArray): ExtResult?
+    /**
+     * Entry point publik — coba native (Rust) dulu; jika JNI tidak tersedia
+     * (lib gagal dimuat / exception / arsitektur lain), fallback ke parser
+     * murni Kotlin (logika identik dengan native/rust/src/pe_validator.rs).
+     * Fix BH: import hello.exe sebelumnya gagal "Header PE rusak" karena
+     * lib native belum dimuat → UnsatisfiedLinkError tertelan → null.
+     */
+    fun validateExt(data: ByteArray): ExtResult? {
+        val native = try { validateExtNative(data) } catch (_: Throwable) { null }
+        if (native != null) return native
+        return kotlinParse(data)
+    }
+
+    private external fun validateExtNative(data: ByteArray): ExtResult?
+
+    // ---------------- fallback parser murni Kotlin (mirror Rust) ----------------
+
+    private const val SCAN_CAP = 2 * 1024 * 1024
+
+    private val ANTI_CHEAT_NEEDLES = arrayOf(
+        "easyanticheat", "battleye", "npggnt", "nprotect.dll", "gameguard", "xigncode",
+        "faceit.dll", "eseaclient", "vmprotect", "themida"
+    )
+
+    private fun le16(b: ByteArray, off: Int): Int = (b[off].toInt() and 0xFF) or ((b[off + 1].toInt() and 0xFF) shl 8)
+    private fun le32(b: ByteArray, off: Int): Int =
+        (b[off].toInt() and 0xFF) or ((b[off + 1].toInt() and 0xFF) shl 8) or
+            ((b[off + 2].toInt() and 0xFF) shl 16) or ((b[off + 3].toInt() and 0xFF) shl 24)
+
+    private fun detectAntiCheat(data: ByteArray): Boolean {
+        val cap = minOf(data.size, SCAN_CAP)
+        val lower = String(data, 0, cap, Charsets.ISO_8859_1).lowercase()
+        return ANTI_CHEAT_NEEDLES.any { lower.contains(it) }
+    }
+
+    /** Parse penuh tanpa JNI — kontrak sama dengan pe_validator::parse (Rust). */
+    fun kotlinParse(data: ByteArray): ExtResult? {
+        if (data.size < 64) return null
+        if (data[0] != 'M'.code.toByte() || data[1] != 'Z'.code.toByte()) return null
+        val lf = le32(data, 0x3C)
+        if (lf <= 0 || lf + 24 > data.size) return null
+        if (data[lf] != 'P'.code.toByte() || data[lf + 1] != 'E'.code.toByte() ||
+            data[lf + 2] != 0.toByte() || data[lf + 3] != 0.toByte()
+        ) return null
+        val machine = le16(data, lf + 4)
+        val characteristics = le16(data, lf + 20)
+        val opt = lf + 24
+        val magic = le16(data, opt)
+        val subsystem = if (opt + 70 <= data.size) le16(data, opt + 68) else 0
+        val is64bit = magic == 0x20B
+        val rvaCountOff = if (is64bit) 108 else 92
+        val ddBase = if (is64bit) 112 else 96
+        val numRva = if (opt + rvaCountOff + 4 <= data.size) le32(data, opt + rvaCountOff) else 0
+        val hasClr = numRva > 14 && opt + ddBase + 14 * 8 + 4 <= data.size &&
+            le32(data, opt + ddBase + 14 * 8) != 0
+        return ExtResult(
+            valid = true,
+            machine = machine,
+            subsystem = subsystem,
+            size = data.size,
+            is64bit = is64bit,
+            isDLL = characteristics and 0x2000 != 0,
+            hasCLR = hasClr,
+            hasAntiCheat = detectAntiCheat(data),
+            isConsole = subsystem == 3,
+            isGUI = subsystem == 2
+        )
+    }
 
     /** Ciri khas file rusak untuk pesan konkret (mirror logika native, untuk pesan). */
     fun describeInvalid(data: ByteArray): String = when {
@@ -86,5 +156,11 @@ object PeValidatorExt {
         data.size < 64 -> "File terlalu kecil — bukan .exe"
         data[0] != 'M'.code.toByte() || data[1] != 'Z'.code.toByte() -> "Bukan file .exe yang valid (magic MZ tidak ada)"
         else -> "Header PE rusak"
+    }
+}
+
+private object PeValidatorExtLoader {
+    init {
+        try { System.loadLibrary("exestart_jni") } catch (_: Throwable) {}
     }
 }

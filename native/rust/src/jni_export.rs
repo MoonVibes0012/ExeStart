@@ -82,7 +82,7 @@ fn validate_impl(env: &mut JNIEnv, data: &JByteArray) -> jobject {
 // ---------------- PeValidatorExt.validateExt (rev B) ----------------
 
 #[no_mangle]
-pub extern "system" fn Java_com_onisonge_exestart_PeValidatorExt_validateExt(
+pub extern "system" fn Java_com_onisonge_exestart_PeValidatorExt_validateExtNative(
     mut env: JNIEnv,
     _class: JClass,
     data: JByteArray,
