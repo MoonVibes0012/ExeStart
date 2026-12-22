@@ -29,5 +29,5 @@ Script asli **tidak akan pernah bisa jalan** (bug fatal). Telah ditulis ulang. H
 
 ## Yang belum tuntas (jujur, update iterasi CI)
 - **Box64 bionic API 26: tuntas** dan terpakai di APK debug.
-- **Wine bionic: build parsial, belum end-to-end.** Sejak iter 7 (`7d6e27d`, run `51124823022`) `make -k install` mengisi `wine-dist/arm64-v8a/lib/wine` dengan 24 Unix `.so` (termasuk `ntdll.so`) dan arsip PE; loader `bin/wine`, `server/wineserver`, DLL runtime PE lengkap, serta smoke test `.exe` di perangkat belum terbukti. Iterasi terbaru tercatat di `docs/WINE_ANDROID8_MIGRATION.md` §4 dan `BUG_HUNT_LOG.md`.
-- DLL emulator PE (`libarm64ecfex.dll`, `wowbox64.dll`) butuh llvm-mingw — dijadwalkan lanjutan.
+- **Wine bionic: parsial (tier=partial), belum end-to-end.** Iter 8–10 mengisi `wine-dist/arm64-v8a/lib/wine/aarch64-unix/` dengan 24 `.so` (termasuk `ntdll.so`); build tree memuat 693 file PE `.dll/.exe` intermediate, tetapi **loader `bin/wine`/`wine64` dan `server/wineserver` belum ter-link**: PE di-link dengan `clang -b aarch64-windows` yang tak ada di NDK r27 (tanpa Windows/PE target). Iter 10 (`wine_tier()`) memisah `loader` (WINE_OK) vs `partial` (aset diagnostik); retarget loader + `wine-pe-gap.txt` menjadi langkah berikutnya.
+- DLL emulator PE (`libarm64ecfex.dll`, `wowbox64.dll`) butuh llvm-mingw — dijadwalkan lanjutan; ini juga prasyarat linker PE di atas.

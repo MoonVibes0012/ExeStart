@@ -210,6 +210,21 @@ wine_dist_ready() { # ada loader biner, atau pohon DLL khas instalasi Wine (layo
     || [ -n "$(find "$CACHE/wine-dist" \( -name 'ntdll.so' -o -name 'ntdll.a' \) -print -quit 2>/dev/null)" ]
 }
 
+# Iter 10: klasifikasi jujur — `loader` = bisa dieksekusi; `partial` = pustaka Unix
+# parsial tanpa loader/wineserver (BUKAN bukti .exe jalan); `none` = tidak ada runtime.
+wine_tier() {
+  if [ -f "$DIST_ARM/bin/wine64" ] || [ -f "$DIST_ARM/bin/wine" ] \
+    || [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ] \
+    || [ -f "$CACHE/wine-build/loader/wine" ] || [ -f "$CACHE/wine-build/loader/wine64" ] \
+    || [ -f "$CACHE/wine-build/server/wineserver" ]; then
+    echo loader
+  elif wine_dist_ready; then
+    echo partial
+  else
+    echo none
+  fi
+}
+
 install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a dan header tidak dikemas ke APK
   if [ -f "$DIST_ARM/bin/wine64" ]; then
     cp "$DIST_ARM/bin/wine64" "$JNILIBS/libwine64.so"
@@ -235,13 +250,17 @@ install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a da
   if [ -f "$CACHE/wine-build/server/wineserver" ]; then
     cp "$CACHE/wine-build/server/wineserver" "$JNILIBS/libwineserver.so"
   fi
-  # PE runtime binaries yang ter-link di build tree (bukan arsip statis .a); relatif path dipertahankan.
-  if [ -d "$CACHE/wine-build" ]; then
+  # PE runtime binaries ter-link di build tree (bukan arsip statis .a); relatif path
+  # dipertahankan. Hanya paketkan ketika tier=loader — pada tier parsial, 693 file
+  # PE intermediate hanya membengkakkan APK tanpa loader (diinventarisasi di wine-pe-gap.txt).
+  if [ "$(wine_tier)" = loader ] && [ -d "$CACHE/wine-build" ]; then
     ( cd "$CACHE/wine-build" && find . -type f \( -name '*.dll' -o -name '*.exe' \) | while IFS= read -r f; do
         mkdir -p "$ASSETS/aarch64-windows/$(dirname "$f")"
         cp -a "$f" "$ASSETS/aarch64-windows/$f"
       done ) 2>/dev/null || true
   fi
+  mkdir -p "$ASSETS"
+  echo "$(wine_tier)" > "$ASSETS/TIER.txt"
 }
 
 WINE_OK=0
@@ -290,14 +309,21 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
         mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
         ( make -k -j"$(nproc)" || true; \
           make -k install > "$0/wine-status/wine-install-api26.log" 2>&1 || true; \
-          find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api26.txt" 2>/dev/null || true )' \
+          find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api26.txt" 2>/dev/null || true; \
+          grep -E "error:|undefined symbol|cannot find" "$0/wine-status/wine-api26-shim.log" \
+            | sed -E "s/^[^:]+:[0-9]+:[0-9]+: //" | sort | uniq -c | sort -rn | head -40 \
+            > "$0/wine-status/wine-api26-errors.txt" 2>/dev/null || true )' \
       "$CACHE" "$TOOLCHAIN" "$ROOT"; then
       : # status eksperimen dicatat; keberhasilan ditentukan oleh isi dist di bawah
     fi
-    if wine_dist_ready; then
-      install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
-      echo "  wine-api26-shim: dist Wine terdeteksi → WINE_OK=1"
-    fi
+  tier="$(wine_tier)"
+  if [ "$tier" = loader ]; then
+    install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
+    echo "  wine-api26-shim: loader Wine terdeteksi (tier=loader) → WINE_OK=1"
+  elif [ "$tier" = partial ]; then
+    install_wine_dist
+    echo "  wine-api26-shim: dist parsial (tier=partial) — pustaka Unix saja, loader belum ada"
+  fi
   fi
 fi
 
@@ -328,14 +354,49 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
     "$CACHE" "$TOOLCHAIN" "$ROOT"; then
     :
   fi
-  if wine_dist_ready; then
+  tier="$(wine_tier)"
+  if [ "$tier" = loader ]; then
     install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
-    echo "  wine-api28: dist Wine terdeteksi → WINE_OK=1"
+    echo "  wine-api28: loader Wine terdeteksi (tier=loader) → WINE_OK=1"
+  elif [ "$tier" = partial ]; then
+    install_wine_dist
+    echo "  wine-api28: dist parsial (tier=partial) — loader belum ada"
   fi
 fi
 
+# ---- 3e. Iter 10: coba target loader/wineserver secara eksplisit + inventaris gap ----
+# make -k berhenti/melewati target gagal; ini mencoba ulang loader & server dan
+# merekam errornya. Non-fatal: kegagalan tidak menggagalkan box64/APK.
+if [ -d "$CACHE/wine-build" ]; then
+  ( cd "$CACHE/wine-build" && \
+    make -j"$(nproc)" loader/wine64 loader/wine server/wineserver ) \
+    > "$WINE_STATUS/wine-loader.log" 2>&1 || true
+  grep -E "error:|undefined reference|cannot find|No rule to make" \
+    "$WINE_STATUS/wine-loader.log" 2>/dev/null \
+    | sed -E "s/^[^:]+:[0-9]+:[0-9]+: //" | sort | uniq -c | sort -rn | head -40 \
+    > "$WINE_STATUS/wine-loader-errors.txt" 2>/dev/null || true
+fi
+
+# Inventaris komponen esensial: ada di build tree atau dist? (MISSING = blocker berikutnya)
+{
+  echo "== essential wine components (iter 10 gap report) =="
+  for n in loader/wine loader/wine64 server/wineserver \
+           ntdll.so ntdll.dll kernel32.dll user32.dll gdi32.dll win32u.dll \
+           wineboot.exe wineconsole.exe wineserver wine64; do
+    bn="$(basename "$n")"
+    hit="$(find "$CACHE/wine-build" "$CACHE/wine-dist" -type f -name "$bn" 2>/dev/null | head -1)"
+    echo "$n : ${hit:-MISSING}"
+  done
+  echo "tier=$(wine_tier)"
+} > "$WINE_STATUS/wine-pe-gap.txt" 2>&1 || true
+
+tier="$(wine_tier)"
+printf '{"exp":"wine-tier","result":"%s","end":"%s"}\n' "$tier" "$(date -u +%FT%TZ)" \
+  >> "$WINE_STATUS/summary.jsonl"
+
 echo "  wine-status ringkasan:"
 cat "$WINE_STATUS/summary.jsonl" 2>/dev/null || true
+echo "  wine tier: $tier"
 
 # Diagnostik iterasi: isi wine-dist + jumlah .so di build tree (selalu direkam ke artifact).
 {
@@ -345,17 +406,21 @@ cat "$WINE_STATUS/summary.jsonl" 2>/dev/null || true
   echo "dist files: $(find "$CACHE/wine-dist" -type f 2>/dev/null | wc -l)"
   echo "build .so: $(find "$CACHE/wine-build" -name '*.so' 2>/dev/null | wc -l)"
   echo "build PE dll/exe: $(find "$CACHE/wine-build" \( -name '*.dll' -o -name '*.exe' \) 2>/dev/null | wc -l)"
+  echo "wine tier: $(wine_tier)"
 } > "$WINE_STATUS/wine-diagnostic-tree.txt" 2>&1 || true
 
 if [ "$WINE_OK" = 0 ]; then
-  echo "  SEMUA eksperimen wine gagal → fallback no-wine (libbox64.so tetap dihasilkan)."
+  echo "  Wine tier=$(wine_tier) → fallback APK no-wine (libbox64.so tetap dihasilkan)."
   echo "  Catat iterasi berikutnya di docs/WINE_ANDROID8_MIGRATION.md §progress tracker."
 fi
 
-# Rehydrasi hasil wine dari cache (bila ada) — BH-16
-if [ "$WINE_OK" = 0 ] && [ -f "$CACHE/wine-dist/.done" ] && wine_dist_ready; then
-  install_wine_dist; WINE_OK=1
-  echo "  dist Wine direhidrasi dari cache wine-dist"
+# Rehydrasi hasil wine dari cache (bila ada) — BH-16; hanya tier loader yang
+# menaikkan WINE_OK=1; tier parsial tetap dipaket sebagai aset diagnostik.
+if [ "$WINE_OK" = 0 ] && [ -f "$CACHE/wine-dist/.done" ]; then
+  case "$(wine_tier)" in
+    loader) install_wine_dist; WINE_OK=1; echo "  loader Wine direhidrasi dari cache wine-dist" ;;
+    partial) install_wine_dist; echo "  dist parsial direhidrasi (loader belum ada)" ;;
+  esac
 fi
 
 echo "[4/4] verifikasi .so arm64"

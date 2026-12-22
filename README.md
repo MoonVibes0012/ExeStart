@@ -16,10 +16,10 @@ Run Windows PE executables on Android **without a virtual machine, proot contain
 | Android UI (`com.onisonge.exestart`) | Stable debug build | Kotlin DSL, `minSdk 26`, `targetSdk 35`, arm64-v8a |
 | Rust JNI core (`libexestart_jni.so`) | Verified | PE validator, log parser, process control, gamepad state; `cargo test --all-targets` and `clippy -D warnings` clean in CI |
 | Box64 runtime (`libbox64.so`) | Packaged in debug APK | Pinned `v0.3.8`, built against NDK r27c for bionic API 26 |
-| Wine / Hangover bionic runtime | Partial CI build (iter 7+) | `make -k install` populates `wine-dist/arm64-v8a/lib/wine`; 24 Unix shared libraries including `ntdll.so` are packaged under `assets/wine/aarch64-unix/`. A Wine loader executable and the complete PE runtime remain follow-up work; incomplete Wine experiments stay non-fatal |
+| Wine / Hangover bionic runtime | Partial CI build (tier `partial`, iter 10+) | `make -k install` populates `wine-dist/arm64-v8a/lib/wine/aarch64-unix/` with 24 Unix shared libraries including `ntdll.so`; a Wine loader executable (`bin/wine`) and the complete PE runtime DLL set remain follow-up work (PE link needs a Windows/LLVM-Mingw target the NDK clang lacks). Incomplete Wine experiments stay non-fatal; `tier=loader` is the only level that sets `WINE_OK=1` |
 | GitHub Actions | Green | Unit tests, native build, APK assembly; failures in Wine experiments never block the Box64 APK |
 
-Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable Box64 path) or `exestart-debug-apk-with-wine` when the Wine asset tree is detected. Build logs, per-experiment Wine logs, and the installed-file listing are published as `hangover-build-log`.
+Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable Box64 path), `exestart-debug-apk-partial-wine` (Unix `.so` assets only, no loader), or `exestart-debug-apk-with-wine` only when a loader/wineserver binary is actually staged. Build logs, per-experiment Wine logs, the loader error inventory, and the essential-PE gap report are published as `hangover-build-log`.
 
 ## User-facing features
 

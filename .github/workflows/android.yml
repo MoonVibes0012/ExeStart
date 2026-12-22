@@ -214,16 +214,26 @@ jobs:
           echo "== staged jniLibs =="; ls -lh app/src/main/jniLibs/arm64-v8a/ || true
           echo "== staged wine assets =="; find app/src/main/assets/wine -type f | head -10 || true
 
-      - name: Determine wine availability (dari isi artifact)
+      - name: Determine wine availability (dari isi artifact, bukan job result)
         id: wine
         run: |
-          if [ -f app/src/main/jniLibs/arm64-v8a/libwine64.so ] || [ -f app/src/main/jniLibs/arm64-v8a/libwine.so ] || ( [ -d app/src/main/assets/wine ] && [ -n "$(ls -A app/src/main/assets/wine 2>/dev/null)" ] ); then
+          if [ -f app/src/main/jniLibs/arm64-v8a/libwine64.so ] || \
+             [ -f app/src/main/jniLibs/arm64-v8a/libwine.so ] || \
+             [ -f app/src/main/jniLibs/arm64-v8a/libwineserver.so ]; then
             echo "mode=with-wine" >> "$GITHUB_OUTPUT"
+          elif [ -f app/src/main/assets/wine/TIER.txt ] && \
+               grep -q partial app/src/main/assets/wine/TIER.txt; then
+            echo "mode=partial-wine" >> "$GITHUB_OUTPUT"
+            echo "::warning::Wine parsial (tier=partial): pustaka Unix saja, loader belum ada — .exe belum bisa jalan"
+          elif [ -d app/src/main/assets/wine ] && [ -n "$(ls -A app/src/main/assets/wine 2>/dev/null)" ]; then
+            echo "mode=partial-wine" >> "$GITHUB_OUTPUT"
+            echo "::warning::Aset Wine parsial tanpa loader (tier=partial)"
           else
             echo "mode=no-wine" >> "$GITHUB_OUTPUT"
             echo "::warning::Tidak ada lib wine → APK no-wine (exit 127 expected saat Start tanpa wine)"
           fi
           ls -lh app/src/main/jniLibs/arm64-v8a/ || true
+          cat app/src/main/assets/wine/TIER.txt 2>/dev/null || true
 
       - name: Gradle assembleDebug
         run: |

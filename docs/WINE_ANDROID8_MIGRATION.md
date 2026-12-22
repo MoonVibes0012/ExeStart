@@ -14,7 +14,7 @@ Status akhir rev B (jujur):
 | Komponen | Status | Keterangan |
 |---|---|---|
 | Box64 bionic API 26 | ✅ **SUKSES** | `libbox64.so` AArch64, NDK r27c, `ANDROID_PLATFORM=android-26`, patch posix_spawn + opsi `-DANDROID=ON -DTERMUX=ON` (BH-10/11). Pin `81c56d7` (v0.3.8). Cached di CI. |
-| Wine (Hangover arm64ec) bionic | ❌ **DEFERRED** | 3 iterasi gagal di CI run 3/4/5 rev A. Rev B menambah iterasi terstruktur (shim posix_spawn, API 28, skip wine-tools, box32) — hasil di §4. |
+| Wine (Hangover arm64ec) bionic | 🟡 **PARSIAL (tier=partial)** | Iter 1–3 rev A gagal (lihat bawah). Rev B iter 4–10: `wine-api26-shim` membangun 24 `.so` Unix (termasuk `ntdll.so`) + inventaris PE build-tree, tetapi **loader `bin/wine`/`wineserver` belum ter-link** (NDK clang tanpa target `aarch64-windows`). Tier `loader` = syarat `WINE_OK=1`; tier `partial` hanya aset diagnostik, bukan bukti `.exe` jalan. Detail §4. |
 | APK | ✅ | `assembleDebug`, minSdk **26** (Android 8), no-wine fallback: Start → toast `Wine gagal start · exit 127` (by design, bukan crash). |
 
 Yang sudah dicoba (3 iterasi rev A + akar masalahnya):
@@ -187,8 +187,10 @@ kriteria keluar eksplisit — jangan menggabung opsi dalam 1 iterasi CI.
 | Wine exp iter 5 (diagnostik dist + layout terbuka) | ⚠️ di-cancel | `b769406` / run 51114232359 | mencoba mempertahankan dir ffmpeg/jxr + sysroot PE; build terlalu lama pada runner 180 menit; install log dan daftar file dist ditambahkan untuk iter berikut |
 | Wine exp iter 6 (layout `arm64-v8a` exec_prefix) | ✅ dieksekusi ❌ dist kosong | `69cd47f` / run 51119019778 | `configure.ac` Android memakai `${prefix}/arm64-v8a`; `make install` tanpa `-k` berhenti pada error ffmpeg/jxr → `wine-dist` 0 file |
 | Wine exp iter 7 (`make -k install` + dir output) | ✅ dist parsial / `with-wine` | `7d6e27d` / run 51124823022 | 1.855 file terinstall; 24 Unix `.so` (termasuk `ntdll.so`) + 254 arsip `.a` PE; APK artifact `exestart-debug-apk-with-wine` (23,9 MB); belum ada loader `bin/wine` dan DLL PE runtime |
-| Wine exp iter 8 (paket runtime saja) | ⏳ berjalan | `8022565` / run 51129539336 | `install_wine_dist()` hanya menyalin `.so`/`.dll`/`.exe`; arsip `.a` dan header tidak lagi masuk APK |
-| assets Wine parsial di APK | 🟡 parsial | run 51124823022 | `assets/wine/aarch64-unix/*.so` terkemas; target berikutnya: loader/wineserver + DLL PE lengkap |
+| Wine exp iter 8 (paket runtime saja) | ✅ dieksekusi 🟡 parsial | `8022565` / run 51129539336 | `install_wine_dist()` hanya menyalin `.so`/`.dll`/`.exe`; arsip `.a` dan header tidak masuk APK. Hasil: 24 `.so` Unix (ntdll.dll→ntdll.so dst) + 693 PE file di build tree; **tanpa loader/bin/wine**; eksperimen `wine-api26-shim` "ok" hanya karena pohon dist parsial terdeteksi |
+| Wine exp iter 9 (packaging tree PE) | ✅ dieksekusi 🟡 parsial | `59582c5` / run 51132947712 | Loader `wine`→`libwine64.so`, `wineserver`→`libwineserver.so`, dan pohon PE `.dll/.exe` build-tree disalin mempertahankan path relatif; loader/wineserver tetap MISSING di build tree (link PE pakai NDK clang tanpa target Windows) |
+| Wine exp iter 10 (tier jujur + diagnostik loader) | ⏳ iter aktif | commit sesi ini | `wine_tier()`: `loader` (bisa jalan) / `partial` (pustaka Unix saja) / `none`; hanya tier loader yang menaikkan `WINE_OK=1`; retry `make loader/wine64 loader/wine server/wineserver` non-fatal → `wine-loader-errors.txt`; `wine-pe-gap.txt` inventaris ntdll.dll/kernel32.dll/user32.dll/wineserver/dst; workflow memakai `partial-wine` alih-alih `with-wine` untuk aset parsial (BH-23/24) |
+| assets Wine parsial di APK | 🟡 parsial (bukan bukti jalan) | run 51129539336 | `assets/wine/aarch64-unix/*.so` terkemas; blocker berikutnya: loader PE (`bin/wine`) + wineserver + DLL PE runtime lengkap. Jalur tersulit: NDK clang tidak punya target `aarch64-windows` → linker PE butuh llvm-mingw/clang Windows target (opsi pending) |
 
 ## 5. Perintah build Wine (referensi — pin, env, error & solusi)
 
