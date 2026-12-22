@@ -4,6 +4,7 @@
 //! - zero-copy: slice langsung dari GetArrayElements (NoCopyBack = JNI_ABORT)
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use jni::objects::{JByteArray, JClass, JObjectArray, JString, JValue};
@@ -20,6 +21,7 @@ use crate::state::{StateMachine, AppEvent};
 static GAMEPAD: OnceLock<Mutex<GamepadState>> = OnceLock::new();
 static STATE_MACHINE: OnceLock<Mutex<StateMachine>> = OnceLock::new();
 static TRAINER: OnceLock<Mutex<MemTrainer>> = OnceLock::new();
+static ACTIVE_CHILD_PID: AtomicI32 = AtomicI32::new(0);
 
 fn trainer() -> &'static Mutex<MemTrainer> {
     TRAINER.get_or_init(|| Mutex::new(MemTrainer::default()))
@@ -171,6 +173,9 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     use std::os::raw::c_char;
 
     let wine = jstring_to_string(env, &wine_path);
+    if wine.is_empty() || !std::path::Path::new(&wine).exists() {
+        return 127;
+    }
     let exe = jstring_to_string(env, &exe_path);
     let prefix = jstring_to_string(env, &prefix);
     let workdir = if work_dir.is_null() { None } else { Some(jstring_to_string(env, &work_dir)) };
@@ -244,8 +249,10 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
 
     let pid = unsafe { libc::fork() };
     if pid == 0 {
-        // child — murni async-signal-safe (chdir, dup2, execve, _exit)
+        // child — murni async-signal-safe (setpgid, chdir, dup2, execve, _exit)
         unsafe {
+            // Process group terpisah supaya SIGTERM/SIGKILL ikut mematikan wineserver & child .exe
+            libc::setpgid(0, 0);
             if let Some(wd) = &workdir_c {
                 libc::chdir(wd.as_ptr());
             }
@@ -274,8 +281,18 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     if pid < 0 {
         return -1;
     }
+    ACTIVE_CHILD_PID.store(pid, Ordering::SeqCst);
     let mut status: i32 = 0;
-    unsafe { libc::waitpid(pid, &mut status, 0) };
+    loop {
+        let waited = unsafe { libc::waitpid(pid, &mut status, 0) };
+        if waited >= 0 {
+            break;
+        }
+        if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+            break;
+        }
+    }
+    ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
     if libc::WIFEXITED(status) {
         return libc::WEXITSTATUS(status);
     }
@@ -291,6 +308,52 @@ fn jstring_to_string(env: &mut JNIEnv, s: &JString) -> String {
         .unwrap_or_default()
 }
 
+fn terminate_pid_group(pid: i32, sig: i32) -> i32 {
+    if pid <= 0 {
+        return -1;
+    }
+    let rc_grp = unsafe { libc::kill(-pid, sig) };
+    if rc_grp == 0 {
+        return 0;
+    }
+    unsafe { libc::kill(pid, sig) }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_activePid(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jint {
+    ACTIVE_CHILD_PID.load(Ordering::SeqCst)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_stopActive(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        let pid = ACTIVE_CHILD_PID.load(Ordering::SeqCst);
+        if pid <= 0 {
+            return 0;
+        }
+        let rc = terminate_pid_group(pid, libc::SIGTERM);
+        // Tunggu hingga 1 detik; jika masih hidup kirim SIGKILL ke seluruh process group
+        for _ in 0..10 {
+            let alive = unsafe { libc::kill(-pid, 0) == 0 || libc::kill(pid, 0) == 0 };
+            if !alive {
+                ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
+                return 0;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = terminate_pid_group(pid, libc::SIGKILL);
+        ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
+        if rc == 0 { 0 } else { -1 }
+    }))
+    .unwrap_or(-1)
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_stopPid(
     _env: JNIEnv,
@@ -298,7 +361,7 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_stopPid(
     pid: jint,
 ) -> jint {
     catch_unwind(AssertUnwindSafe(|| {
-        let rc = unsafe { libc::kill(pid, libc::SIGTERM) };
+        let rc = terminate_pid_group(pid, libc::SIGTERM);
         if rc == 0 { 0 } else { -1 }
     }))
     .unwrap_or(-1)

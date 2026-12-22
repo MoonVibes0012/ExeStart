@@ -194,7 +194,7 @@ jobs:
       - name: Determine wine availability (dari isi artifact)
         id: wine
         run: |
-          if [ -d app/src/main/assets/wine ] && [ -n "$(ls -A app/src/main/assets/wine 2>/dev/null)" ]; then
+          if [ -f app/src/main/jniLibs/arm64-v8a/libwine64.so ] || [ -f app/src/main/jniLibs/arm64-v8a/libwine.so ] || ( [ -d app/src/main/assets/wine ] && [ -n "$(ls -A app/src/main/assets/wine 2>/dev/null)" ] ); then
             echo "mode=with-wine" >> "$GITHUB_OUTPUT"
           else
             echo "mode=no-wine" >> "$GITHUB_OUTPUT"

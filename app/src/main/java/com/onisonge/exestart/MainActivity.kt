@@ -1,8 +1,15 @@
 package com.onisonge.exestart
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -12,14 +19,16 @@ import kotlinx.coroutines.*
 import java.io.File
 
 /**
- * ExeStart rev A — UI programatik (Views) sesuai docs/UI_TOKENS.md:
- * dark-only, mono, radius 4px, aksen teal tunggal, tanpa gradient/shadow.
- * Panel: Home · Config · Running/Log · Error modal · Toast · Settings.
+ * ExeStart — UI programatik (Views) sesuai wireframe & docs/UI_TOKENS.md:
+ * dark-only (#0a0c10 / #141820 / #2a3040), mono, radius 4dp, aksen teal tunggal (#4ba3a3),
+ * tanpa gradient/shadow. Panel: P1 Home · P2 Config · P3 Running/Log · P4 Empty/Toast ·
+ * P5 Error Modal · P6 Settings (tetap memakai UI existing).
  */
 class MainActivity : Activity() {
 
     private val bg = Color.parseColor("#0a0c10")
     private val surf = Color.parseColor("#141820")
+    private val surfDeep = Color.parseColor("#060809")
     private val brd = Color.parseColor("#2a3040")
     private val txt = Color.parseColor("#e6e9ef")
     private val mut = Color.parseColor("#8a93a4")
@@ -28,28 +37,28 @@ class MainActivity : Activity() {
     private val okColor = Color.parseColor("#4ba36c")
 
     private val mono get() = Typeface.MONOSPACE
-    private val files = mutableListOf<File>()
+    private val dip1 get() = resources.displayMetrics.density.toInt().coerceAtLeast(1)
+    fun dip(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
     private val pickers = mutableListOf<ExeFilePicker.ImportResult>()
     private lateinit var prefixMgr: WinePrefixMgr
     private lateinit var logCapture: LogCapture
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running = false
     private var currentScreen = "home"
-    private lateinit var root: LinearLayout
+    private var runJob: Job? = null
+    private var outJob: Job? = null
+    private var errJob: Job? = null
+    private var timerJob: Job? = null
+    private val activePipes = mutableListOf<android.os.ParcelFileDescriptor>()
     private lateinit var screen: FrameLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefixMgr = WinePrefixMgr(this)
         logCapture = LogCapture()
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
-        }
-        screen = FrameLayout(this)
-        root.addView(titleBar("ExeStart", home = true))
-        root.addView(screen, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        screen = FrameLayout(this).apply { setBackgroundColor(bg) }
+        setContentView(screen)
         scope.launch(Dispatchers.IO) {
             val existing = ExeFilePicker(applicationContext).loadExisting()
             if (existing.isNotEmpty()) {
@@ -63,119 +72,307 @@ class MainActivity : Activity() {
         showHome()
     }
 
-    private fun titleBar(title: String, home: Boolean = false, action: (() -> Unit)? = null): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(dip(16), dip(12), dip(16), dip(12))
-            setBackgroundColor(bg)
+    // ---------- HELPERS ----------
+
+    private fun boxBg(fill: Int, stroke: Int = Color.TRANSPARENT, strokePx: Int = dip1, radiusDp: Int = 4): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            if (stroke != Color.TRANSPARENT) setStroke(strokePx, stroke)
+            cornerRadius = dip(radiusDp).toFloat()
         }
-        if (!home) {
-            val back = TextView(this).apply {
-                text = "←"; setTextColor(txt); typeface = mono; textSize = 16f
+
+    private fun divider(): View = View(this).apply {
+        setBackgroundColor(brd)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dip1)
+    }
+
+    private fun titleBar(
+        title: String,
+        home: Boolean = false,
+        rightView: View? = null,
+        onBack: (() -> Unit)? = null
+    ): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dip(16), dip(10), dip(16), dip(10))
+            setBackgroundColor(bg)
+            minimumHeight = dip(48)
+        }
+        if (home) {
+            bar.addView(TextView(this).apply {
+                text = "≡"
+                setTextColor(txt); typeface = mono; textSize = 18f
                 setPadding(0, 0, dip(12), 0)
-                setOnClickListener { action?.invoke() }
+            })
+        } else {
+            val back = TextView(this).apply {
+                text = "›"
+                setTextColor(txt); typeface = mono; textSize = 20f
+                gravity = Gravity.CENTER
+                minimumWidth = dip(32); minimumHeight = dip(36)
+                rotation = 180f // panah kiri tipis selaras wireframe
+                setPadding(dip(4), 0, dip(8), 0)
+                setOnClickListener { onBack?.invoke() }
             }
             bar.addView(back)
         }
         bar.addView(TextView(this).apply {
-            text = title; setTextColor(txt); typeface = mono; textSize = 15f
+            text = title
+            setTextColor(txt); typeface = mono; textSize = 15f
+            setTypeface(mono, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (home) {
             bar.addView(TextView(this).apply {
-                text = "SETTINGS"; setTextColor(acc); typeface = mono; textSize = 11f
+                text = "SETTINGS"
+                setTextColor(acc); typeface = mono; textSize = 11f
                 letterSpacing = 0.1f
-                setPadding(dip(8), dip(4), dip(8), dip(4))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.TRANSPARENT); setStroke(dip1, acc); cornerRadius = dip(4).toFloat()
-                }
+                setPadding(dip(10), dip(6), dip(10), dip(6))
+                background = boxBg(Color.TRANSPARENT, acc)
                 setOnClickListener { showSettings() }
             })
+        } else if (rightView != null) {
+            bar.addView(rightView)
         }
         return bar
     }
 
-    private fun header(s: String): View = TextView(this).apply {
-        text = s; setTextColor(mut); typeface = mono; textSize = 11f
-        letterSpacing = 0.15f; setPadding(dip(16), dip(12), dip(16), dip(4))
+    private fun header(s: String, topDp: Int = 14): TextView = TextView(this).apply {
+        text = s
+        setTextColor(mut); typeface = mono; textSize = 11f
+        letterSpacing = 0.16f
+        setPadding(dip(16), dip(topDp), dip(16), dip(6))
     }
 
-    private fun outlineButton(label: String, color: Int, onClick: () -> Unit): TextView =
+    private fun outlineButton(label: String, color: Int, textSizeSp: Float = 12f, onClick: () -> Unit): TextView =
         TextView(this).apply {
-            text = label; setTextColor(color); typeface = mono; textSize = 13f
+            text = label; setTextColor(color); typeface = mono; textSize = textSizeSp
             gravity = Gravity.CENTER
-            setPadding(dip(16), dip(10), dip(16), dip(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.TRANSPARENT); setStroke(dip1, color); cornerRadius = dip(4).toFloat()
-            }
+            setPadding(dip(14), dip(8), dip(14), dip(8))
+            background = boxBg(Color.TRANSPARENT, color)
             minimumHeight = dip(44)
             setOnClickListener { onClick() }
         }
-
-    private val dip1 get() = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    fun dip(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun filledButton(label: String, onClick: () -> Unit): TextView =
         TextView(this).apply {
             text = label; setTextColor(bg); typeface = mono; textSize = 13f
-            gravity = Gravity.CENTER; setPadding(dip(16), dip(10), dip(16), dip(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(acc); cornerRadius = dip(4).toFloat()
-            }
+            setTypeface(mono, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dip(16), dip(10), dip(16), dip(10))
+            background = boxBg(acc)
             minimumHeight = dip(44)
             setOnClickListener { onClick() }
         }
 
-    // ---------- PANEL 1: HOME ----------
+    private fun inputBox(initial: String = "", hintText: String = ""): EditText = EditText(this).apply {
+        setText(initial)
+        setTextColor(txt); typeface = mono; textSize = 12f
+        hint = hintText
+        setHintTextColor(Color.parseColor("#5c6575"))
+        setSingleLine(true)
+        background = boxBg(surf, brd)
+        setPadding(dip(12), dip(10), dip(12), dip(10))
+        minimumHeight = dip(42)
+    }
+
+    /** Ikon kotak kosong tipis bergaya Lucide untuk panel P4 EMPTY. */
+    private class EmptyBoxIcon(context: Context, private val strokeColor: Int) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = strokeColor
+            style = Paint.Style.STROKE
+            strokeWidth = (1.6f * context.resources.displayMetrics.density).coerceAtLeast(1.5f)
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val path = Path()
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val pad = w * 0.14f
+            val left = pad; val right = w - pad
+            val top = pad; val bot = h - pad
+            val foldY = top + (bot - top) * 0.34f
+            path.reset()
+            path.moveTo(left + w * 0.08f, top)
+            path.lineTo(right - w * 0.08f, top)
+            path.lineTo(right, foldY)
+            path.lineTo(right, bot)
+            path.lineTo(left, bot)
+            path.lineTo(left, foldY)
+            path.close()
+            canvas.drawPath(path, paint)
+            canvas.drawLine(left, foldY, right, foldY, paint)
+        }
+    }
+
+    private fun folderSizeMb(dir: File): String {
+        if (!dir.exists()) return "0 MB"
+        var bytes = 0L
+        try {
+            dir.walkTopDown().maxDepth(4).forEach { if (it.isFile) bytes += it.length() }
+        } catch (_: Exception) {}
+        return "${bytes / (1024 * 1024)} MB"
+    }
+
+    // ---------- PANEL 1 & 4: HOME (list / empty) ----------
     private fun showHome() {
         currentScreen = "home"
         screen.removeAllViews()
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
         }
-        col.addView(header("FILES · ${pickers.size}"))
+        root.addView(titleBar("ExeStart", home = true))
+        root.addView(divider())
+
+        val body = FrameLayout(this)
         if (pickers.isEmpty()) {
-            val empty = TextView(this).apply {
-                text = "Belum ada .exe\nImport file .exe untuk memulai"
-                setTextColor(mut); typeface = mono; textSize = 13f; gravity = Gravity.CENTER
-                setPadding(dip(16), dip(96), dip(16), dip(16))
+            // P4 · Empty state sesuai wireframe
+            val emptyCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dip(24), dip(24), dip(24), dip(24))
             }
-            col.addView(empty)
+            emptyCol.addView(
+                EmptyBoxIcon(this, Color.parseColor("#5c6575")),
+                LinearLayout.LayoutParams(dip(56), dip(56)).apply { bottomMargin = dip(16) }
+            )
+            emptyCol.addView(TextView(this).apply {
+                text = "Belum ada .exe"
+                setTextColor(txt); typeface = mono; textSize = 13f
+                setTypeface(mono, Typeface.BOLD)
+                gravity = Gravity.CENTER
+            })
+            emptyCol.addView(TextView(this).apply {
+                text = "Import file .exe untuk memulai"
+                setTextColor(mut); typeface = mono; textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(0, dip(6), 0, 0)
+            })
+            body.addView(emptyCol, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
         } else {
-            pickers.forEach { imp ->
+            // P1 · List card sesuai wireframe
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(bg)
+                setPadding(0, 0, 0, dip(12))
+            }
+            col.addView(header("FILES · ${pickers.size}"))
+            pickers.forEachIndexed { idx, imp ->
                 val f = imp.file
                 val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; setBackgroundColor(surf)
-                    setPadding(dip(16), dip(12), dip(16), dip(12))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(surf); setStroke(dip1, brd); cornerRadius = dip(4).toFloat()
-                    }
-                    val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT)
-                    lp.setMargins(dip(16), dip(8), dip(16), dip(8))
-                    addView(TextView(this@MainActivity).apply {
-                        text = f.name; setTextColor(txt); typeface = mono; textSize = 13f
-                        setTypeface(mono, Typeface.BOLD)
-                    })
-                    addView(TextView(this@MainActivity).apply {
-                        text = "${f.length() / 1024} KB · ${imp.ext?.archName ?: "PE?"}"
-                        setTextColor(mut); typeface = mono; textSize = 11f
-                    })
-                    val run = outlineButton("Run", acc) { if (!running) showConfig(imp) }
-                    run.gravity = Gravity.END
-                    addView(run, LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.END })
+                    orientation = LinearLayout.VERTICAL
+                    background = boxBg(surf, brd)
+                    setPadding(dip(14), dip(12), dip(14), dip(10))
                 }
-                col.addView(card, card.layoutParams ?: LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                val topRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val metaCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                metaCol.addView(TextView(this).apply {
+                    text = f.name
+                    setTextColor(txt); typeface = mono; textSize = 13f
+                    setTypeface(mono, Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                metaCol.addView(TextView(this).apply {
+                    text = "${f.length() / 1024} KB · ${imp.ext?.archName ?: "PE?"}"
+                    setTextColor(mut); typeface = mono; textSize = 11f
+                    setPadding(0, dip(2), 0, 0)
+                })
+                topRow.addView(metaCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dip(12)
+                })
+                val runBtn = outlineButton("Run", acc, textSizeSp = 12f) {
+                    if (!running) showConfig(imp)
+                }.apply {
+                    minimumHeight = dip(38)
+                    minimumWidth = dip(68)
+                    setPadding(dip(14), dip(6), dip(14), dip(6))
+                }
+                topRow.addView(runBtn, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                card.addView(topRow)
+
+                val bottomRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dip(6), 0, 0)
+                }
+                bottomRow.addView(TextView(this).apply {
+                    text = f.absolutePath
+                    setTextColor(Color.parseColor("#6c7688"))
+                    typeface = mono; textSize = 10f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.MIDDLE
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val menuBtn = TextView(this).apply {
+                    text = "···"
+                    setTextColor(mut); typeface = mono; textSize = 14f
+                    gravity = Gravity.CENTER
+                    setPadding(dip(8), dip(2), dip(4), dip(2))
+                    setOnClickListener { showItemMenu(it, idx, imp) }
+                }
+                bottomRow.addView(menuBtn)
+                card.addView(bottomRow)
+
+                val cardLp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dip(16), dip(6), dip(16), dip(6)) }
+                col.addView(card, cardLp)
             }
+            col.addView(TextView(this).apply {
+                text = "tap Run → config · tap ··· → menu (Config / Remove)"
+                setTextColor(Color.parseColor("#5c6575"))
+                typeface = mono; textSize = 10f
+                setPadding(dip(16), dip(10), dip(16), dip(8))
+            })
+            body.addView(ScrollView(this).apply {
+                setBackgroundColor(bg)
+                addView(col)
+            })
         }
-        val spacer = Space(this)
-        col.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
-        col.addView(filledButton("+ Import .exe") { pickExe() })
-        val wrap = FrameLayout(this)
-        val sv = ScrollView(this); sv.addView(col)
-        wrap.addView(sv)
-        screen.addView(wrap)
+        root.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Fixed bottom bar (touch >= 44dp)
+        root.addView(divider())
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dip(16), dip(10), dip(16), dip(14))
+        }
+        bottomBar.addView(filledButton("+ Import .exe") { pickExe() },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(bottomBar)
+
+        screen.addView(root)
+        exitImmersive()
+    }
+
+    private fun showItemMenu(anchor: View, idx: Int, imp: ExeFilePicker.ImportResult) {
+        val pm = PopupMenu(this, anchor)
+        pm.menu.add(0, 1, 0, "Config")
+        pm.menu.add(0, 2, 1, "Remove")
+        pm.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> if (!running) showConfig(imp)
+                2 -> {
+                    try { imp.file.delete() } catch (_: Exception) {}
+                    if (idx in pickers.indices) pickers.removeAt(idx)
+                    showHome()
+                }
+            }
+            true
+        }
+        pm.show()
     }
 
     private fun pickExe() {
@@ -193,16 +390,16 @@ class MainActivity : Activity() {
             val uri: Uri = data?.data ?: return
             scope.launch(Dispatchers.IO) {
                 val picker = ExeFilePicker(applicationContext)
-                val result = try { picker.import(uri) } catch (e: Exception) { null }
+                val result = try { picker.import(uri) } catch (_: Exception) { null }
                 withContext(Dispatchers.Main) {
                     when {
-                        result == null -> showErrorToast("Import gagal — tidak bisa membuka file")
-                        result.invalidReason != null -> showErrorToast(result.invalidReason!!)
+                        result == null -> showErrorToast("Import gagal — tidak bisa membuka file") { pickExe() }
+                        result.invalidReason != null -> showErrorToast(result.invalidReason!!) { pickExe() }
                         result.ext?.valid == true -> {
                             pickers.add(result)
                             showHome()
                         }
-                        else -> showErrorToast("Bukan file .exe yang valid")
+                        else -> showErrorToast("Bukan file .exe yang valid") { pickExe() }
                     }
                 }
             }
@@ -227,123 +424,419 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- PANEL 2: CONFIG ----------
+    // ---------- PANEL 2: CONFIG / LAUNCH ----------
     private fun showConfig(imp: ExeFilePicker.ImportResult) {
         currentScreen = "config"
         screen.removeAllViews()
         val exe = imp.file
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        col.addView(titleBar("Run · ${exe.name}") { showHome() })
-
-        // Warning PE extended (validate ulang via picker.analyze — hasil disimpan)
         val warnings = imp.ext?.warnings() ?: listOf(
-            PeValidatorExt.Warning(true, imp.invalidReason ?: "Bukan file .exe yang valid"))
+            PeValidatorExt.Warning(true, imp.invalidReason ?: "Bukan file .exe yang valid")
+        )
         val hardBlock = warnings.any { it.error }
-        if (warnings.isNotEmpty()) {
-            col.addView(header("PE CHECK"))
-            for (w in warnings) {
-                col.addView(TextView(this).apply {
-                    text = if (w.error) "STOP · ${w.message}" else "WARN · ${w.message}"
-                    setTextColor(if (w.error) err else if (w.message.startsWith("OK")) okColor else mut)
-                    typeface = mono; textSize = 12f
-                    setPadding(dip(16), dip(2), dip(16), dip(2))
-                })
-            }
+        val primaryWarn = warnings.firstOrNull { it.error } ?: warnings.firstOrNull()
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        root.addView(titleBar("Run · ${exe.name}", onBack = { showHome() }))
+        root.addView(divider())
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(0, 0, 0, dip(16))
+        }
+        val rowMargin = { top: Int ->
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { setMargins(dip(16), dip(top), dip(16), 0) }
         }
 
+        // ARGUMENTS
         col.addView(header("ARGUMENTS"))
-        val args = EditText(this).apply {
-            setTextColor(txt); typeface = mono; textSize = 12f; hint = "--file \"test.txt\""
-            setHintTextColor(Color.parseColor("#5c6575"))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(surf); setStroke(dip1, brd); cornerRadius = dip(4).toFloat()
-            }
-            setPadding(dip(12), dip(10), dip(12), dip(10))
-        }
-        col.addView(args, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(dip(16), 0, dip(16), 0) })
+        val argsInput = inputBox(hintText = "--file \"test.txt\"")
+        col.addView(argsInput, rowMargin(0))
+
+        // WORKING DIRECTORY
+        col.addView(header("WORKING DIRECTORY"))
+        val workDirInput = inputBox(initial = exe.parent ?: "")
+        val workRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        workRow.addView(workDirInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        workRow.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
+        workRow.addView(outlineButton("Reset", txt, 12f) {
+            workDirInput.setText(exe.parent ?: "")
+        }.apply { minimumHeight = dip(42) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        col.addView(workRow, rowMargin(0))
+
+        // PREFIX segmented
         col.addView(header("PREFIX"))
-        col.addView(TextView(this).apply {
-            text = "default · ~/.exestart/wineprefix"; setTextColor(acc); typeface = mono; textSize = 12f
-            setPadding(dip(16), dip(4), dip(16), dip(4))
-        })
+        var useCustomPrefix = false
+        val prefixRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val prefixCaption = TextView(this).apply {
+            text = "${prefixMgr.prefixDir.absolutePath} · ${folderSizeMb(prefixMgr.prefixDir)}"
+            setTextColor(mut); typeface = mono; textSize = 10f
+            setPadding(dip(16), dip(4), dip(16), 0)
+        }
+        lateinit var defTab: TextView
+        lateinit var cusTab: TextView
+        fun stylePrefixTabs() {
+            defTab.background = boxBg(if (!useCustomPrefix) surf else Color.TRANSPARENT, if (!useCustomPrefix) acc else brd)
+            defTab.setTextColor(if (!useCustomPrefix) acc else mut)
+            cusTab.background = boxBg(if (useCustomPrefix) surf else Color.TRANSPARENT, if (useCustomPrefix) acc else brd)
+            cusTab.setTextColor(if (useCustomPrefix) acc else mut)
+            prefixCaption.text = if (!useCustomPrefix) {
+                "${prefixMgr.prefixDir.absolutePath} · ${folderSizeMb(prefixMgr.prefixDir)}"
+            } else {
+                "custom prefix disiapkan di rev berikutnya (pakai default)"
+            }
+        }
+        defTab = TextView(this).apply {
+            text = "default"; typeface = mono; textSize = 12f; gravity = Gravity.CENTER
+            minimumHeight = dip(40)
+            setOnClickListener { useCustomPrefix = false; stylePrefixTabs() }
+        }
+        cusTab = TextView(this).apply {
+            text = "custom..."; typeface = mono; textSize = 12f; gravity = Gravity.CENTER
+            minimumHeight = dip(40)
+            setOnClickListener { useCustomPrefix = true; stylePrefixTabs() }
+        }
+        prefixRow.addView(defTab, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        prefixRow.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
+        prefixRow.addView(cusTab, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        stylePrefixTabs()
+        col.addView(prefixRow, rowMargin(0))
+        col.addView(prefixCaption)
+
+        // DISPLAY
         col.addView(header("DISPLAY"))
-        col.addView(TextView(this).apply {
-            text = "Match screen · GPU: Software (swiftshader)"; setTextColor(mut)
-            typeface = mono; textSize = 12f; setPadding(dip(16), dip(4), dip(16), dip(4))
+        val dispBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = boxBg(surf, brd)
+            setPadding(dip(12), dip(10), dip(12), dip(10))
+            minimumHeight = dip(42)
+        }
+        dispBox.addView(TextView(this).apply {
+            text = "Match screen"
+            setTextColor(txt); typeface = mono; textSize = 12f
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        dispBox.addView(TextView(this).apply {
+            text = "v"
+            setTextColor(mut); typeface = mono; textSize = 11f
         })
-        val spacer = Space(this)
-        col.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dip(16), dip(8), dip(16), dip(16)) }
+        col.addView(dispBox, rowMargin(0))
+        col.addView(TextView(this).apply {
+            text = "GPU: Software · swiftshader · no GPU offload"
+            setTextColor(mut); typeface = mono; textSize = 10f
+            setPadding(dip(16), dip(4), dip(16), 0)
+        })
+
+        // ADVANCED (collapsible)
+        col.addView(header("ADVANCED"))
+        var advOpen = false
+        val advDetail = TextView(this).apply {
+            text = "WINEESYNC=0 · WINEFSYNC=0\nWINEDLLOVERRIDES=winemenubuilder.exe=d\nTMPDIR=<prefix>/drive_c/windows/temp"
+            setTextColor(mut); typeface = mono; textSize = 11f
+            setPadding(dip(12), dip(8), dip(12), dip(8))
+            background = boxBg(surfDeep, brd)
+            visibility = View.GONE
+        }
+        val advToggle = TextView(this).apply {
+            text = "▸ WINE_DEBUG=-all · RAM budget: auto"
+            setTextColor(txt); typeface = mono; textSize = 11f
+            background = boxBg(surf, brd)
+            setPadding(dip(12), dip(10), dip(12), dip(10))
+            setOnClickListener {
+                advOpen = !advOpen
+                advDetail.visibility = if (advOpen) View.VISIBLE else View.GONE
+                text = (if (advOpen) "▾ " else "▸ ") + "WINE_DEBUG=-all · RAM budget: auto"
+            }
+        }
+        col.addView(advToggle, rowMargin(0))
+        col.addView(advDetail, rowMargin(4))
+
+        // PE CHECK banner (P2 wireframe)
+        if (primaryWarn != null) {
+            val isErr = primaryWarn.error
+            val isOk = !isErr && primaryWarn.message.startsWith("OK")
+            val bColor = when {
+                isErr -> err
+                isOk -> okColor
+                else -> brd
+            }
+            val banner = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = boxBg(surf, bColor)
+                setPadding(dip(12), dip(10), dip(12), dip(10))
+            }
+            banner.addView(TextView(this).apply {
+                text = primaryWarn.message
+                setTextColor(if (isErr) err else if (isOk) okColor else txt)
+                typeface = mono; textSize = 11f
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dip(8) })
+            banner.addView(TextView(this).apply {
+                text = "Lihat detail"
+                setTextColor(acc); typeface = mono; textSize = 11f
+                setOnClickListener {
+                    val allMsg = warnings.joinToString("\n") {
+                        (if (it.error) "STOP · " else "INFO · ") + it.message
+                    }
+                    showErrorModal("Detail Validasi PE · ${exe.name}", allMsg)
+                }
+            })
+            col.addView(banner, rowMargin(12))
+        }
+
+        root.addView(ScrollView(this).apply {
+            setBackgroundColor(bg)
+            addView(col)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Fixed bottom bar
+        root.addView(divider())
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(bg)
+            setPadding(dip(16), dip(10), dip(16), dip(14))
+        }
         bar.addView(outlineButton("Cancel", mut) { showHome() },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.3f))
-        bar.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
-        val startBtn = filledButton("Start") { if (!hardBlock) launch(exe, args.text.toString()) }
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.32f))
+        bar.addView(Space(this), LinearLayout.LayoutParams(dip(10), 1))
+        val startBtn = filledButton("Start") {
+            if (!hardBlock) launch(exe, argsInput.text.toString(), workDirInput.text.toString().trim().ifEmpty { exe.parent })
+        }
         if (hardBlock) {
             startBtn.isEnabled = false
             startBtn.alpha = 0.4f
         }
-        bar.addView(startBtn,
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f))
-        col.addView(bar)
-        screen.addView(ScrollView(this).apply { addView(col) })
+        bar.addView(startBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.68f))
+        root.addView(bar)
+
+        screen.addView(root)
         enterImmersive()
     }
 
     // ---------- PANEL 3: RUNNING / LOG ----------
-    private fun launch(exe: File, argLine: String) {
+    private fun closeActivePipes() {
+        synchronized(activePipes) {
+            for (p in activePipes) {
+                try { p.close() } catch (_: Exception) {}
+            }
+            activePipes.clear()
+        }
+    }
+
+    private fun stopActiveProcess(onStopped: ((Int) -> Unit)? = null) {
+        timerJob?.cancel(); timerJob = null
+        scope.launch(Dispatchers.IO) {
+            val rc = if (ExeStartJni.available) {
+                try { ExeStartJni.stopActive() } catch (_: Throwable) { -1 }
+            } else 0
+            closeActivePipes()
+            outJob?.cancel(); outJob = null
+            errJob?.cancel(); errJob = null
+            runJob?.cancel(); runJob = null
+            withContext(Dispatchers.Main) {
+                running = false
+                onStopped?.invoke(rc)
+            }
+        }
+    }
+
+    private fun launch(exe: File, argLine: String, customWorkDir: String? = null) {
         currentScreen = "running"
         val prefix = prefixMgr.ensurePrefix()
+        val wineBin = prefixMgr.wineBinary()
+        val box64Bin = prefixMgr.box64Binary()
         running = true
         screen.removeAllViews()
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        col.addView(titleBar("Running · ${exe.name}") { if (!running) showHome() })
-        val stopBtn = outlineButton("Stop", err) {
-            running = false
-            showErrorToast("Stop dikirim · proses dihentikan")
-        }
-        (stopBtn.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.gravity = Gravity.END
-        }
-        col.addView(stopBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.END; setMargins(dip(16), 0, dip(16), 0) })
-        val logView = TextView(this).apply {
-            setTextColor(mut); typeface = mono; textSize = 11f
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.parseColor("#060809")); setStroke(dip1, brd); cornerRadius = dip(4).toFloat()
+
+        var autoscroll = true
+        val startMs = System.currentTimeMillis()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+
+        lateinit var stopBtn: TextView
+        stopBtn = outlineButton("Stop", err, textSizeSp = 12f) {
+            if (!running) {
+                showHome()
+                return@outlineButton
             }
-            setPadding(dip(12), dip(12), dip(12), dip(12))
+            stopBtn.isEnabled = false
+            stopBtn.alpha = 0.5f
+            stopBtn.text = "Stopping..."
+            stopActiveProcess {
+                stopBtn.text = "Stopped"
+                showErrorToast("Proses dihentikan (SIGTERM/SIGKILL)")
+            }
+        }.apply {
+            minimumHeight = dip(34)
+            setPadding(dip(14), dip(4), dip(14), dip(4))
         }
-        col.addView(ScrollView(this).apply {
-            addView(logView); setBackgroundColor(bg)
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-            setMargins(dip(16), dip(8), dip(16), dip(8))
+
+        root.addView(titleBar("Running · ${exe.name}", rightView = stopBtn, onBack = {
+            if (!running) showHome()
+            else showErrorToast("Tekan Stop dulu sebelum kembali")
+        }))
+        root.addView(divider())
+
+        // Status row (dot + PID + elapsed time)
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dip(16), dip(10), dip(16), dip(8))
+        }
+        val dot = TextView(this).apply {
+            text = "● "
+            setTextColor(okColor); typeface = mono; textSize = 11f
+        }
+        val statusInfo = TextView(this).apply {
+            text = "menyiapkan..."
+            setTextColor(mut); typeface = mono; textSize = 11f
+        }
+        statusRow.addView(dot)
+        statusRow.addView(statusInfo)
+        root.addView(statusRow)
+
+        // Log container
+        val logScroll = ScrollView(this).apply {
+            background = boxBg(surfDeep, brd)
+        }
+        val logView = TextView(this).apply {
+            setTextColor(Color.parseColor("#b9c2d0"))
+            typeface = mono; textSize = 11f
+            setPadding(dip(12), dip(12), dip(12), dip(12))
+            setLineSpacing(dip(2).toFloat(), 1f)
+        }
+        logScroll.addView(logView)
+        root.addView(logScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+            setMargins(dip(16), 0, dip(16), dip(6))
         })
-        screen.addView(col)
-        scope.launch(Dispatchers.IO) {
+
+        val autoHint = TextView(this).apply {
+            text = "autoscroll: on · tap log = pause"
+            setTextColor(Color.parseColor("#5c6575"))
+            typeface = mono; textSize = 10f
+            setPadding(dip(16), 0, dip(16), dip(8))
+        }
+        logView.setOnClickListener {
+            autoscroll = !autoscroll
+            autoHint.text = "autoscroll: ${if (autoscroll) "on" else "paused"} · tap log = toggle"
+        }
+        root.addView(autoHint)
+
+        // Bottom bar: Clear log · Copy log · Back to files
+        val uiLog = ArrayDeque<String>()
+        fun pushLog(line: String) {
+            logCapture.emit(line)
+            synchronized(uiLog) {
+                uiLog.addLast(line)
+                while (uiLog.size > 200) uiLog.removeFirst()
+            }
+            val snap = synchronized(uiLog) { uiLog.joinToString("\n") }
+            runOnUiThread {
+                logView.text = snap
+                if (autoscroll) logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+
+        root.addView(divider())
+        val bot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dip(16), dip(10), dip(16), dip(14))
+        }
+        bot.addView(outlineButton("Clear log", mut, 11f) {
+            synchronized(uiLog) { uiLog.clear() }
+            logView.text = ""
+        }.apply { minimumHeight = dip(38) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        bot.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
+        bot.addView(outlineButton("Copy log", mut, 11f) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("exestart-log", logView.text))
+            Toast.makeText(this, "Log disalin", Toast.LENGTH_SHORT).show()
+        }.apply { minimumHeight = dip(38) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        bot.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
+        bot.addView(TextView(this).apply {
+            text = "Back to files"
+            setTextColor(acc); typeface = mono; textSize = 11f
+            setPadding(dip(8), dip(8), dip(4), dip(8))
+            setOnClickListener {
+                if (!running) showHome()
+                else showErrorToast("Tekan Stop dulu untuk menghentikan proses")
+            }
+        })
+        root.addView(bot)
+
+        screen.addView(root)
+
+        // Pre-flight check: jangan fork() / buka pipe jika binary Wine belum ada
+        if (!wineBin.exists()) {
+            running = false
+            dot.setTextColor(err)
+            statusInfo.text = "stopped · no-wine (exit 127)"
+            stopBtn.isEnabled = true
+            stopBtn.alpha = 1f
+            stopBtn.text = "Kembali"
+            stopBtn.setTextColor(acc)
+            stopBtn.background = boxBg(Color.TRANSPARENT, acc)
+            pushLog("[ExeStart] Wine runtime tidak ditemukan — eksekusi dibatalkan sebelum fork().")
+            pushLog("  target exe : ${exe.name} (${exe.length() / 1024} KB)")
+            pushLog("  wine path  : ${wineBin.absolutePath} (tidak ada)")
+            pushLog("  box64      : ${box64Bin?.name ?: "tidak ada"}")
+            pushLog("  native jni : ${if (ExeStartJni.available) "OK" else "TIDAK ADA"}")
+            pushLog("  prefix     : ${prefix.absolutePath}")
+            pushLog("  alasan     : APK ini mode no-wine (libwine64.so belum ter-build di CI).")
+            showErrorToast("Wine gagal start · exit 127") {
+                showErrorModal(
+                    "Gagal menjalankan .exe",
+                    "${exe.name} belum bisa dijalankan karena binary Wine (libwine64.so) belum terpasang di APK ini.\n\nMode saat ini: no-wine · exit 127",
+                    primaryLabel = "Tutup"
+                )
+            }
+            return
+        }
+
+        if (!ExeStartJni.available) {
+            running = false
+            dot.setTextColor(err)
+            statusInfo.text = "error · native bridge tidak ada"
+            stopBtn.text = "Kembali"
+            pushLog("[ExeStart] libexestart_jni.so tidak tersedia — tidak bisa menjalankan proses.")
+            showErrorToast("Native bridge tidak tersedia")
+            return
+        }
+
+        // Timer elapsed + PID live
+        timerJob = scope.launch {
+            while (running) {
+                val sec = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
+                val mm = sec / 60L; val ss = sec % 60L
+                val pid = try { ExeStartJni.activePid() } catch (_: Throwable) { 0 }
+                val pidTxt = if (pid > 0) "PID $pid" else "starting"
+                statusInfo.text = "$pidTxt · %02d:%02d".format(mm, ss)
+                delay(1000L)
+            }
+        }
+
+        pushLog("[ExeStart] menjalankan ${exe.name} via ${wineBin.name}...")
+        runJob = scope.launch(Dispatchers.IO) {
             val args = splitArgs(argLine)
             val pOut = android.os.ParcelFileDescriptor.createPipe()
             val pErr = android.os.ParcelFileDescriptor.createPipe()
+            synchronized(activePipes) {
+                activePipes.add(pOut[0]); activePipes.add(pOut[1])
+                activePipes.add(pErr[0]); activePipes.add(pErr[1])
+            }
             val readOut = android.os.ParcelFileDescriptor.AutoCloseInputStream(pOut[0])
             val readErr = android.os.ParcelFileDescriptor.AutoCloseInputStream(pErr[0])
-            val uiLog = ArrayDeque<String>()
-            fun pushLog(line: String) {
-                logCapture.emit(line)
-                synchronized(uiLog) {
-                    uiLog.addLast(line)
-                    while (uiLog.size > 200) uiLog.removeFirst()
-                }
-                val snap = synchronized(uiLog) { uiLog.joinToString("\n") }
-                runOnUiThread { logView.text = snap }
-            }
-            scope.launch(Dispatchers.IO) {
+            outJob = scope.launch(Dispatchers.IO) {
                 try {
                     java.io.BufferedReader(java.io.InputStreamReader(readOut)).useLines { seq ->
                         seq.forEach { pushLog(it) }
                     }
                 } catch (_: Exception) {}
             }
-            scope.launch(Dispatchers.IO) {
+            errJob = scope.launch(Dispatchers.IO) {
                 try {
                     java.io.BufferedReader(java.io.InputStreamReader(readErr)).useLines { seq ->
                         seq.forEach { pushLog(it) }
@@ -352,62 +845,120 @@ class MainActivity : Activity() {
             }
             val rc = try {
                 ExeStartJni.execWine(
-                    prefixMgr.wineBinary().absolutePath, exe.absolutePath, args,
-                    prefix.absolutePath, exe.parent, pOut[1].fd, pErr[1].fd)
+                    wineBin.absolutePath, exe.absolutePath, args,
+                    prefix.absolutePath, customWorkDir ?: exe.parent, pOut[1].fd, pErr[1].fd
+                )
             } finally {
-                try { pOut[1].close() } catch (_: Exception) {}
-                try { pErr[1].close() } catch (_: Exception) {}
+                closeActivePipes()
+                outJob?.cancel(); outJob = null
+                errJob?.cancel(); errJob = null
+                timerJob?.cancel(); timerJob = null
             }
             withContext(Dispatchers.Main) {
                 running = false
+                dot.setTextColor(if (rc == 0) okColor else err)
+                statusInfo.text = "selesai · exit $rc"
+                stopBtn.isEnabled = true
+                stopBtn.alpha = 1f
+                stopBtn.text = "Kembali"
+                stopBtn.setTextColor(acc)
+                stopBtn.background = boxBg(Color.TRANSPARENT, acc)
                 if (rc == 127) showErrorToast("Wine gagal start · exit 127")
-                else if (rc != 0) showErrorToast("exit $rc")
-                pushLog("[ExeStart] selesai (exit $rc) — ketuk ← untuk kembali")
+                else if (rc != 0) showErrorToast("Proses keluar dengan exit $rc")
+                pushLog("[ExeStart] selesai (exit $rc)")
             }
         }
     }
 
-    // ---------- PANEL 4/5: TOAST + MODAL ----------
-    private fun showErrorToast(msg: String) {
+    // ---------- PANEL 4/5: TOAST ERROR + MODAL ERROR (FATAL) ----------
+    private fun showErrorToast(msg: String, actionLabel: String = "Coba lagi", onAction: (() -> Unit)? = null) {
         val t = Toast(this)
-        val v = TextView(this).apply {
-            text = msg; setTextColor(txt); typeface = mono; textSize = 12f
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(surf); setStroke(dip1, err); cornerRadius = dip(4).toFloat()
-            }
-            setPadding(dip(16), dip(12), dip(16), dip(12))
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = boxBg(surf, err)
+            setPadding(dip(12), dip(10), dip(12), dip(10))
         }
-        t.view = v; t.duration = Toast.LENGTH_LONG
-        t.setGravity(Gravity.BOTTOM or Gravity.CENTER, 0, dip(48))
+        row.addView(TextView(this).apply {
+            text = "!"
+            setTextColor(err); typeface = mono; textSize = 11f
+            setTypeface(mono, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dip1, err)
+            }
+        }, LinearLayout.LayoutParams(dip(18), dip(18)).apply { marginEnd = dip(10) })
+        row.addView(TextView(this).apply {
+            text = msg
+            setTextColor(txt); typeface = mono; textSize = 11f
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        if (onAction != null) {
+            row.addView(TextView(this).apply {
+                text = actionLabel
+                setTextColor(acc); typeface = mono; textSize = 11f
+                setPadding(dip(12), 0, 0, 0)
+                setOnClickListener { t.cancel(); onAction() }
+            })
+        }
+        @Suppress("DEPRECATION")
+        t.view = row
+        t.duration = Toast.LENGTH_LONG
+        t.setGravity(Gravity.BOTTOM or Gravity.FILL_HORIZONTAL, 0, dip(56))
         t.show()
     }
 
-    private fun showErrorModal(title: String, body: String) {
+    private fun showErrorModal(title: String, body: String, primaryLabel: String = "Tutup", onPrimary: (() -> Unit)? = null) {
         val dlg = android.app.Dialog(this)
-        dlg.setContentView(TextView(this).apply {
-            text = "$title\n\n$body"; setTextColor(txt); typeface = mono; textSize = 12f
-            setPadding(dip(20), dip(20), dip(20), dip(20))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(surf); setStroke(dip1, brd); cornerRadius = dip(4).toFloat()
-            }
-            setOnClickListener { dlg.dismiss() }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = boxBg(surf, brd)
+            setPadding(dip(18), dip(18), dip(18), dip(16))
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            setTextColor(txt); typeface = mono; textSize = 14f
+            setTypeface(mono, Typeface.BOLD)
         })
+        card.addView(TextView(this).apply {
+            text = body
+            setTextColor(mut); typeface = mono; textSize = 11f
+            setPadding(0, dip(10), 0, dip(16))
+            setLineSpacing(dip(2).toFloat(), 1f)
+        })
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        btnRow.addView(outlineButton("Tutup", mut, 12f) { dlg.dismiss() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (onPrimary != null) {
+            btnRow.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
+            btnRow.addView(outlineButton(primaryLabel, acc, 12f) { dlg.dismiss(); onPrimary() },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        card.addView(btnRow)
+        dlg.setContentView(card)
         dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dlg.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
         dlg.show()
     }
 
-    // ---------- PANEL 6: SETTINGS + CONTROLLER ----------
+    // ---------- PANEL 6: SETTINGS + CONTROLLER (UI existing dipertahankan) ----------
     private fun showSettings() {
         currentScreen = "settings"
         screen.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        col.addView(titleBar("Settings") { showHome() })
+        col.addView(titleBar("Settings", onBack = { showHome() }))
+        col.addView(divider())
 
         col.addView(header("RUNTIME"))
         val jni = com.onisonge.exestart.controller.GameControllerBridge.available
         val wineBin = prefixMgr.wineBinary()
+        val box64Bin = prefixMgr.box64Binary()
         col.addView(kv("native bridge", if (jni) "libexestart_jni (Rust) OK" else "TIDAK ADA"))
-        col.addView(kv("wine runtime", if (wineBin.exists()) "OK · ${wineBin.name}" else "belum ada (no-wine rev B)"))
+        col.addView(kv("wine runtime", if (wineBin.exists()) "OK · ${wineBin.name}" else "belum ada (no-wine)"))
+        col.addView(kv("box64 runtime", if (box64Bin != null) "OK · ${box64Bin.name}" else "belum ada"))
         col.addView(kv("prefix", prefixMgr.prefixDir.absolutePath))
 
         col.addView(com.onisonge.exestart.ui.ControllerSettingsScreen.build(
@@ -438,7 +989,8 @@ class MainActivity : Activity() {
         currentScreen = "test"
         screen.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        col.addView(titleBar("Controller Test") { showSettings() })
+        col.addView(titleBar("Controller Test", onBack = { showSettings() }))
+        col.addView(divider())
         col.addView(com.onisonge.exestart.ui.ControllerTestScreen.build(this))
         screen.addView(col)
     }
@@ -447,14 +999,15 @@ class MainActivity : Activity() {
         currentScreen = "cheat"
         screen.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        col.addView(titleBar("Cheat Mode") { showSettings() })
+        col.addView(titleBar("Cheat Mode", onBack = { showSettings() }))
+        col.addView(divider())
         col.addView(com.onisonge.exestart.ui.CheatModeScreen.build(this))
         screen.addView(col)
     }
 
     override fun onBackPressed() {
         when (currentScreen) {
-            "running" -> { /* biarkan proses jalan */ }
+            "running" -> if (!running) showHome() else showErrorToast("Tekan Stop dulu untuk menghentikan proses")
             "test", "cheat" -> showSettings()
             "config", "settings" -> showHome()
             else -> super.onBackPressed()
@@ -502,5 +1055,13 @@ class MainActivity : Activity() {
         return out.toTypedArray()
     }
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() {
+        timerJob?.cancel()
+        if (running && ExeStartJni.available) {
+            try { ExeStartJni.stopActive() } catch (_: Throwable) {}
+        }
+        closeActivePipes()
+        scope.cancel()
+        super.onDestroy()
+    }
 }
