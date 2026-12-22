@@ -91,7 +91,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/exestart-hangover
-          key: exestart-hangover-v2-${{ env.PIN_HANGOVER }}-${{ env.PIN_WINE }}-${{ env.PIN_BOX64 }}
+          # BH-27: bump suffix (v3) tiap tools/build-hangover.sh berubah, kalau tidak
+          # perubahan iterasi wine dipakai ulang dari cache lama dan tidak benar-benar rebuild.
+          key: exestart-hangover-v3-${{ env.PIN_HANGOVER }}-${{ env.PIN_WINE }}-${{ env.PIN_BOX64 }}
           restore-keys: exestart-hangover-
 
       - name: Build Hangover (Wine bionic eksperimen rev B) + Box64
