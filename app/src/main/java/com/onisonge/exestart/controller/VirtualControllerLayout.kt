@@ -137,7 +137,7 @@ object LayoutJson {
             sb.append(",\"y\":").append(num(c.y))
             if (c.label.isNotEmpty()) sb.append(",\"label\":").append(str(c.label))
             if (c.code != 0) sb.append(",\"code\":").append(c.code)
-            if (c.shape != "circle") sb.append(",\"shape\":").append(str(c.shape))
+            if (c.shape != "circle" || c.type == "stick") sb.append(",\"shape\":").append(str(c.shape))
             if (c.sizeFactor != 1.0f) sb.append(",\"size\":").append(num(c.sizeFactor))
             if (c.action.isNotEmpty()) sb.append(",\"action\":").append(str(c.action))
             c.axes?.let { sb.append(",\"axes\":[").append(it.joinToString(",")).append("]") }
