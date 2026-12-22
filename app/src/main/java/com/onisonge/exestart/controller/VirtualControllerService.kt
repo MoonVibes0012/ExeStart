@@ -178,17 +178,22 @@ class VirtualControllerService : Service() {
         var running: Boolean = false
             private set
 
-        /** Start bila permission overlay granted. Return false bila perlu izin. */
+        /** Start bila permission overlay granted. Return false bila perlu izin / startService ditolak. */
         fun start(context: Context): Boolean {
             if (!Settings.canDrawOverlays(context)) return false
-            running = true
-            context.startService(Intent(context, VirtualControllerService::class.java))
-            return true
+            return try {
+                running = true
+                context.startService(Intent(context, VirtualControllerService::class.java))
+                true
+            } catch (_: Exception) {
+                running = false
+                false
+            }
         }
 
         fun stop(context: Context) {
             running = false
-            context.stopService(Intent(context, VirtualControllerService::class.java))
+            try { context.stopService(Intent(context, VirtualControllerService::class.java)) } catch (_: Exception) {}
         }
 
         fun sendAction(context: Context, action: String) {
