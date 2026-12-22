@@ -9,7 +9,7 @@
           "id": "EXIT",
           "type": "action",
           "x": 0.1,
-          "y": 0.09,
+          "y": 0.12,
           "label": "EXIT",
           "shape": "rrect",
           "action": "exit"
@@ -18,7 +18,7 @@
           "id": "KB",
           "type": "action",
           "x": 0.9,
-          "y": 0.09,
+          "y": 0.12,
           "label": "KB",
           "shape": "rrect",
           "action": "keyboard"
@@ -171,7 +171,8 @@
             0
           ],
           "click": 64,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         },
         {
           "id": "RSTICK",
@@ -183,7 +184,8 @@
             2
           ],
           "click": 128,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         }
       ]
     },
@@ -195,7 +197,7 @@
           "id": "EXIT",
           "type": "action",
           "x": 0.1,
-          "y": 0.09,
+          "y": 0.12,
           "label": "EXIT",
           "shape": "rrect",
           "action": "exit"
@@ -204,7 +206,7 @@
           "id": "KB",
           "type": "action",
           "x": 0.9,
-          "y": 0.09,
+          "y": 0.12,
           "label": "KB",
           "shape": "rrect",
           "action": "keyboard"
@@ -357,7 +359,8 @@
             0
           ],
           "click": 64,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         },
         {
           "id": "RSTICK",
@@ -369,7 +372,8 @@
             2
           ],
           "click": 128,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         }
       ]
     },
@@ -381,7 +385,7 @@
           "id": "EXIT",
           "type": "action",
           "x": 0.1,
-          "y": 0.09,
+          "y": 0.12,
           "label": "EXIT",
           "shape": "rrect",
           "action": "exit"
@@ -390,7 +394,7 @@
           "id": "KB",
           "type": "action",
           "x": 0.9,
-          "y": 0.09,
+          "y": 0.12,
           "label": "KB",
           "shape": "rrect",
           "action": "keyboard"
@@ -543,7 +547,8 @@
             0
           ],
           "click": 64,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         },
         {
           "id": "RSTICK",
@@ -555,7 +560,8 @@
             2
           ],
           "click": 128,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         }
       ]
     },
@@ -567,7 +573,7 @@
           "id": "EXIT",
           "type": "action",
           "x": 0.1,
-          "y": 0.09,
+          "y": 0.12,
           "label": "EXIT",
           "shape": "rrect",
           "action": "exit"
@@ -576,7 +582,7 @@
           "id": "KB",
           "type": "action",
           "x": 0.9,
-          "y": 0.09,
+          "y": 0.12,
           "label": "KB",
           "shape": "rrect",
           "action": "keyboard"
@@ -729,7 +735,8 @@
             0
           ],
           "click": 64,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         },
         {
           "id": "RSTICK",
@@ -741,7 +748,8 @@
             2
           ],
           "click": 128,
-          "size": 1.18
+          "size": 1.24,
+          "shape": "stick"
         }
       ]
     }

@@ -88,7 +88,8 @@ data class ResolvedControl(
     companion object {
         fun of(spec: ControlSpec, vw: Float, vh: Float, scale: Float): ResolvedControl {
             val d = minOf(vw / 400f, vh / 320f) // skala proporsional agar tidak overlap di tinggi kecil
-            fun base(): Pair<Float, Float> = when (spec.shape) {
+            val effectiveShape = if (spec.type == "stick") "stick" else spec.shape
+            fun base(): Pair<Float, Float> = when (effectiveShape) {
                 "rrect" -> 58f to 28f
                 "stick" -> ControllerLayout.BASE_STICK to ControllerLayout.BASE_STICK
                 "arrow" -> 42f to 42f
@@ -111,7 +112,7 @@ data class ResolvedControl(
                 cx = spec.x * vw, cy = spec.y * vh,
                 w = w, h = h,
                 hitW = maxOf(w, minTouch), hitH = maxOf(h, minTouch),
-                shape = spec.shape
+                shape = effectiveShape
             )
         }
     }
@@ -173,7 +174,7 @@ object LayoutJson {
                 id = id, type = type, x = x.coerceIn(0.02f, 0.98f), y = y.coerceIn(0.02f, 0.98f),
                 label = (o["label"] as? String) ?: "",
                 code = (o["code"] as? Number)?.toInt() ?: 0,
-                shape = (o["shape"] as? String) ?: "circle",
+                shape = (o["shape"] as? String) ?: if (type == "stick") "stick" else "circle",
                 sizeFactor = ((o["size"] as? Number)?.toFloat() ?: 1f).coerceIn(0.5f, 2.5f),
                 action = (o["action"] as? String) ?: "",
                 axes = (o["axes"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toIntArray(),
@@ -281,7 +282,7 @@ class MiniJsonParser(private val text: String) {
                     when (val e = text[pos++]) {
                         '"' -> sb.append('"'); '\\' -> sb.append('\\'); '/' -> sb.append('/')
                         'n' -> sb.append('\n'); 't' -> sb.append('\t'); 'r' -> sb.append('\r')
-                        'b' -> sb.append('\b'); 'f' -> sb.append('')
+                        'b' -> sb.append('\b'); 'f' -> sb.append('\u000c')
                         'u' -> {
                             if (pos + 4 > text.length) return null
                             val hex = text.substring(pos, pos + 4)

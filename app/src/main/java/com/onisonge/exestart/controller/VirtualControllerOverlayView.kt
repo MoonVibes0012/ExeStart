@@ -155,14 +155,13 @@ class VirtualControllerOverlayView(
         super.onDraw(canvas)
         val op = prefs.opacity / 100f
         val pressedIds = router.pressedIds()
-        for (rc in resolved) {
-            val px = rc.cx - originX
-            val py = rc.cy - originY
-            val local = rc.copy(cx = px, cy = py)
-            renderer.drawControl(canvas, local, rc.spec.id in pressedIds, op,
-                selected = editMode && rc.spec.id == selectedId)
-            if (rc.shape == "stick") {
-                val st = router.stickState(rc.spec.id)
+        val locals = resolved.map { it.copy(cx = it.cx - originX, cy = it.cy - originY) }
+        renderer.drawGroupHousings(canvas, locals, op)
+        for (local in locals) {
+            renderer.drawControl(canvas, local, local.spec.id in pressedIds, op,
+                selected = editMode && local.spec.id == selectedId)
+            if (local.shape == "stick" || local.spec.type == "stick") {
+                val st = router.stickState(local.spec.id)
                 renderer.drawStickThumb(canvas, local, st?.thumbX ?: 0f, st?.thumbY ?: 0f, op)
             }
         }
@@ -181,14 +180,20 @@ class VirtualControllerOverlayView(
     }
 
     private fun drawEditChrome(canvas: Canvas) {
-        val d = renderer.d(12f)
-        val btnH = renderer.d(36f)
-        val top = originY + renderer.d(4f)
-        var x = (screenW - originX) / 2 - (d * 3 + renderer.d(120f) * 3 / 2)
-        canvas.drawText("EDIT — drag=geser · pinch=ukuran", screenW - originX, top + btnH + renderer.d(14f), chromeText)
-        saveBtn.set(x, top, x + renderer.d(76f), top + btnH); x += renderer.d(76f) + d
-        resetBtn.set(x, top, x + renderer.d(90f), top + btnH); x += renderer.d(90f) + d
-        cancelBtn.set(x, top, x + renderer.d(96f), top + btnH)
+        val d = renderer.d(8f)
+        val btnH = renderer.d(34f)
+        val top = renderer.d(6f)
+        val saveW = renderer.d(72f)
+        val resetW = renderer.d(84f)
+        val cancelW = renderer.d(92f)
+        val totalW = saveW + resetW + cancelW + d * 2
+        val viewW = if (width > 0) width.toFloat() else (screenW - originX).coerceAtLeast(totalW)
+        var x = ((viewW - totalW) / 2f).coerceAtLeast(d)
+        chromeText.textSize = renderer.d(11f)
+        canvas.drawText("EDIT — drag=geser · pinch=ukuran", viewW / 2f, top + btnH + renderer.d(16f), chromeText)
+        saveBtn.set(x, top, x + saveW, top + btnH); x += saveW + d
+        resetBtn.set(x, top, x + resetW, top + btnH); x += resetW + d
+        cancelBtn.set(x, top, x + cancelW, top + btnH)
         fun drawBtn(r: RectF, label: String, border: Paint) {
             canvas.drawRoundRect(r, renderer.d(4f), renderer.d(4f), chromeBtn)
             canvas.drawRoundRect(r, renderer.d(4f), renderer.d(4f), border)

@@ -32,6 +32,10 @@
 #include <fcntl.h>
 #include <limits.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* --- konstanta flag (nilai mengikuti glibc) --- */
 #ifndef POSIX_SPAWN_RESETIDS
 #define POSIX_SPAWN_RESETIDS      0x01
@@ -113,6 +117,10 @@ int posix_spawnp(pid_t *pid, const char *file,
                  const posix_spawn_file_actions_t *fa,
                  const posix_spawnattr_t *at,
                  char *const argv[], char *const envp[]);
+
+#ifdef __cplusplus
+}
+#endif
 
 #else  /* bukan mode shim: deklarasi asli bionic/glibc */
 #if defined(__ANDROID__) && defined(__ANDROID_API__) && (__ANDROID_API__ >= 28)

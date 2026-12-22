@@ -134,8 +134,8 @@ object PresetCatalog {
         return ControllerLayout(
             version = 2, name = "Xbox",
             controls = listOf(
-                ControlSpec("EXIT", "action", 0.10f, 0.09f, label = "EXIT", shape = "rrect", action = "exit"),
-                ControlSpec("KB", "action", 0.90f, 0.09f, label = "KB", shape = "rrect", action = "keyboard"),
+                ControlSpec("EXIT", "action", 0.10f, 0.12f, label = "EXIT", shape = "rrect", action = "exit"),
+                ControlSpec("KB", "action", 0.90f, 0.12f, label = "KB", shape = "rrect", action = "keyboard"),
                 btn("LB", "LB", m.BTN_LB, 0.27f, 0.12f, shape = "rrect"),
                 ControlSpec("GUIDE", "button", 0.50f, 0.17f, label = "GUI", code = m.BTN_GUIDE, shape = "circle", sizeFactor = 1.15f),
                 btn("RB", "RB", m.BTN_RB, 0.73f, 0.12f, shape = "rrect"),
@@ -151,8 +151,8 @@ object PresetCatalog {
                 btn("X", "X", m.BTN_X, 0.80f, 0.56f),
                 btn("B", "B", m.BTN_B, 0.955f, 0.56f),
                 btn("A", "A", m.BTN_A, 0.88f, 0.74f),
-                ControlSpec("LSTICK", "stick", 0.35f, 0.77f, axes = intArrayOf(m.AXIS_LY, m.AXIS_LX), click = m.BTN_LS, sizeFactor = 1.18f),
-                ControlSpec("RSTICK", "stick", 0.65f, 0.77f, axes = intArrayOf(m.AXIS_RY, m.AXIS_RX), click = m.BTN_RS, sizeFactor = 1.18f)
+                ControlSpec("LSTICK", "stick", 0.35f, 0.77f, shape = "stick", axes = intArrayOf(m.AXIS_LY, m.AXIS_LX), click = m.BTN_LS, sizeFactor = 1.24f),
+                ControlSpec("RSTICK", "stick", 0.65f, 0.77f, shape = "stick", axes = intArrayOf(m.AXIS_RY, m.AXIS_RX), click = m.BTN_RS, sizeFactor = 1.24f)
             )
         )
     }

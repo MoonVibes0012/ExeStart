@@ -47,9 +47,15 @@
 #define CLOSE_RANGE_CLOEXEC (1U << 2)
 #endif
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 int exestart_memfd_create(const char *name, unsigned int flags);
 ssize_t exestart_getrandom(void *buf, size_t buflen, unsigned int flags);
 int exestart_close_range(unsigned int first, unsigned int last, int flags);
+#ifdef __cplusplus
+}
+#endif
 
 #if !defined(EXESTART_A8_SHIM_IMPL)
 #define memfd_create exestart_memfd_create

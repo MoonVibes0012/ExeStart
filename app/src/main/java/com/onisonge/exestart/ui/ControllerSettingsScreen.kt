@@ -40,7 +40,7 @@ object ControllerSettingsScreen {
     fun dip(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
     private fun dp1(ctx: Context) = ctx.resources.displayMetrics.density.toInt().coerceAtLeast(1)
 
-    fun build(activity: MainActivity, onOpenTest: () -> Unit, onImportRequest: () -> Unit): View {
+    fun build(activity: MainActivity, onOpenTest: () -> Unit, onImportRequest: () -> Unit, onOpenCheatMode: () -> Unit = {}): View {
         val ctx = activity
         val prefs = ControllerPrefs(ctx)
         val defaults = ControllerPrefs.readDefaults(ctx)
@@ -179,6 +179,10 @@ object ControllerSettingsScreen {
         // ---- 7. TEST MODE ----
         header("TEST")
         col.addView(outlineBtn("TEST MODE — LIVE STATE", acc) { onOpenTest() }, RowLp(ctx))
+
+        // ---- 7b. CHEAT MODE ----
+        header("CHEAT MODE (OFFLINE)")
+        col.addView(outlineBtn("OPEN CHEAT MODE / TRAINER", acc) { onOpenCheatMode() }, RowLp(ctx))
 
         // ---- 8. RESET ----
         col.addView(outlineBtn("RESET LAYOUT TO DEFAULT", err) {

@@ -2,6 +2,7 @@ package com.onisonge.exestart.controller
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.CornerPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -11,11 +12,12 @@ import android.graphics.Typeface
  * Renderer kontrol virtual — mengadopsi desain prototype docs/img/virtual_controller_mockup.jpg
  * dengan optimasi Canvas ringan (tanpa blur shader berat agar mulus di Android 8+).
  *
- * Fitur visual:
- * - Analog stick konsentris ganda + titik tengah aksen cyan/teal
- * - Tombol hero GUIDE (lingkaran tebal aksen cyan)
+ * Perbaikan visual:
+ * - Analog stick konsentris ganda + ring tengah halus + titik cyan terang
+ * - D-Pad cross housing 12-vertex menyatu (tanpa garis silang + di tengah)
+ * - Face button diamond housing bersudut membulat halus (CornerPathEffect)
+ * - Tombol hero GUIDE (lingkaran ganda aksen cyan)
  * - Pill EXIT berbingkai merah fungsional (#d95757)
- * - Cross housing tipis menyatukan D-Pad & rotated diamond tipis menyatukan A/B/X/Y
  * - Ukuran label otomatis menyesuaikan kotak agar tidak pernah terpotong
  */
 class ControllerRenderer(private val density: Float) {
@@ -24,8 +26,12 @@ class ControllerRenderer(private val density: Float) {
         color = Color.parseColor("#11161e")
         style = Paint.Style.FILL
     }
+    private val stickBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0d121a")
+        style = Paint.Style.FILL
+    }
     private val innerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#18202c")
+        color = Color.parseColor("#141b26")
         style = Paint.Style.FILL
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -33,15 +39,20 @@ class ControllerRenderer(private val density: Float) {
         style = Paint.Style.STROKE
         strokeWidth = d(1.25f).coerceAtLeast(1f)
     }
-    private val housingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val housingStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#22d3ee")
         style = Paint.Style.STROKE
-        strokeWidth = d(1f).coerceAtLeast(1f)
+        strokeWidth = d(1.1f).coerceAtLeast(1f)
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val housingFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#101722")
+        style = Paint.Style.FILL
     }
     private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#4ba3a3")
         style = Paint.Style.STROKE
-        strokeWidth = d(2f).coerceAtLeast(2f)
+        strokeWidth = d(1.9f).coerceAtLeast(1.8f)
     }
     private val accentBrightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#22d3ee")
@@ -60,7 +71,11 @@ class ControllerRenderer(private val density: Float) {
         textAlign = Paint.Align.CENTER
     }
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#18202c")
+        color = Color.parseColor("#151d28")
+        style = Paint.Style.FILL
+    }
+    private val thumbInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#1e2938")
         style = Paint.Style.FILL
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -68,45 +83,63 @@ class ControllerRenderer(private val density: Float) {
         style = Paint.Style.FILL
     }
     private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#8a93a4")
+        color = Color.parseColor("#9aa4b5")
         style = Paint.Style.FILL
+        strokeJoin = Paint.Join.ROUND
     }
     private val arrowPressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#22d3ee")
         style = Paint.Style.FILL
+        strokeJoin = Paint.Join.ROUND
     }
 
     private val rect = RectF()
     private val path = Path()
+    private val dpadCornerEffect by lazy { CornerPathEffect(d(7f).coerceAtLeast(4f)) }
+    private val diamondCornerEffect by lazy { CornerPathEffect(d(14f).coerceAtLeast(8f)) }
 
     fun d(dp: Float): Float = dp * density
 
     /**
-     * Gambar bingkai pengelompokan halus (D-Pad cross & Face button diamond)
-     * di belakang kontrol agar menyerupai desain prototype.
+     * Gambar bingkai pengelompokan halus (D-Pad cross menyatu & Face button diamond membulat)
+     * di belakang kontrol agar menyerupai desain prototype tanpa garis berpotongan.
      */
     fun drawGroupHousings(canvas: Canvas, controls: List<ResolvedControl>, opacityF: Float) {
-        housingPaint.alpha = (85 * opacityF).toInt().coerceIn(0, 255)
-        innerFillPaint.alpha = (70 * opacityF).toInt().coerceIn(0, 255)
+        housingStrokePaint.alpha = (95 * opacityF).toInt().coerceIn(0, 255)
+        housingFillPaint.alpha = (115 * opacityF).toInt().coerceIn(0, 255)
 
         val dpad = controls.filter { it.spec.type == "dpad" }
         if (dpad.size == 4) {
-            val minX = dpad.minOf { it.cx - it.w / 2f } - d(4f)
-            val maxX = dpad.maxOf { it.cx + it.w / 2f } + d(4f)
-            val minY = dpad.minOf { it.cy - it.h / 2f } - d(4f)
-            val maxY = dpad.maxOf { it.cy + it.h / 2f } + d(4f)
+            val minX = dpad.minOf { it.cx - it.w / 2f } - d(3f)
+            val maxX = dpad.maxOf { it.cx + it.w / 2f } + d(3f)
+            val minY = dpad.minOf { it.cy - it.h / 2f } - d(3f)
+            val maxY = dpad.maxOf { it.cy + it.h / 2f } + d(3f)
             val cx = (minX + maxX) / 2f
             val cy = (minY + maxY) / 2f
-            val armW = dpad.first().w * 1.15f
-            val r = d(8f)
-            // Vertikal
-            rect.set(cx - armW / 2f, minY, cx + armW / 2f, maxY)
-            canvas.drawRoundRect(rect, r, r, innerFillPaint)
-            canvas.drawRoundRect(rect, r, r, housingPaint)
-            // Horizontal
-            rect.set(minX, cy - armW / 2f, maxX, cy + armW / 2f)
-            canvas.drawRoundRect(rect, r, r, innerFillPaint)
-            canvas.drawRoundRect(rect, r, r, housingPaint)
+            val halfArm = (dpad.first().w * 0.56f).coerceAtMost((maxX - minX) * 0.24f)
+
+            // Cross tunggal 12 titik (tanpa garis silang di bagian tengah)
+            path.reset()
+            path.moveTo(cx - halfArm, minY)
+            path.lineTo(cx + halfArm, minY)
+            path.lineTo(cx + halfArm, cy - halfArm)
+            path.lineTo(maxX, cy - halfArm)
+            path.lineTo(maxX, cy + halfArm)
+            path.lineTo(cx + halfArm, cy + halfArm)
+            path.lineTo(cx + halfArm, maxY)
+            path.lineTo(cx - halfArm, maxY)
+            path.lineTo(cx - halfArm, cy + halfArm)
+            path.lineTo(minX, cy + halfArm)
+            path.lineTo(minX, cy - halfArm)
+            path.lineTo(cx - halfArm, cy - halfArm)
+            path.close()
+
+            housingFillPaint.pathEffect = dpadCornerEffect
+            housingStrokePaint.pathEffect = dpadCornerEffect
+            canvas.drawPath(path, housingFillPaint)
+            canvas.drawPath(path, housingStrokePaint)
+            housingFillPaint.pathEffect = null
+            housingStrokePaint.pathEffect = null
         }
 
         val faceIds = setOf("A", "B", "X", "Y", "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "B1", "B2", "B3", "B4")
@@ -116,15 +149,20 @@ class ControllerRenderer(private val density: Float) {
             val bot = face.maxByOrNull { it.cy }!!
             val lft = face.minByOrNull { it.cx }!!
             val rgt = face.maxByOrNull { it.cx }!!
-            val pad = top.w * 0.62f
+            val pad = top.w * 0.72f
             path.reset()
             path.moveTo(top.cx, top.cy - pad)
             path.lineTo(rgt.cx + pad, rgt.cy)
             path.lineTo(bot.cx, bot.cy + pad)
             path.lineTo(lft.cx - pad, lft.cy)
             path.close()
-            canvas.drawPath(path, innerFillPaint)
-            canvas.drawPath(path, housingPaint)
+
+            housingFillPaint.pathEffect = diamondCornerEffect
+            housingStrokePaint.pathEffect = diamondCornerEffect
+            canvas.drawPath(path, housingFillPaint)
+            canvas.drawPath(path, housingStrokePaint)
+            housingFillPaint.pathEffect = null
+            housingStrokePaint.pathEffect = null
         }
     }
 
@@ -143,10 +181,12 @@ class ControllerRenderer(private val density: Float) {
 
         val isExit = rc.spec.action == "exit"
         val isGuide = rc.spec.id == "GUIDE"
+        val isStick = rc.shape == "stick" || rc.spec.type == "stick"
         val isFace = rc.spec.id in setOf("A", "B", "X", "Y", "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "B1", "B2", "B3", "B4")
 
         borderPaint.alpha = (230 * opacityF).toInt().coerceIn(0, 255)
-        bgPaint.alpha = (195 * opacityF).toInt().coerceIn(0, 255)
+        bgPaint.alpha = (205 * opacityF).toInt().coerceIn(0, 255)
+        stickBasePaint.alpha = (210 * opacityF).toInt().coerceIn(0, 255)
         innerFillPaint.alpha = (190 * opacityF).toInt().coerceIn(0, 255)
         accentPaint.alpha = (225 * opacityF).toInt().coerceIn(0, 255)
         accentBrightPaint.alpha = (255 * opacityF).toInt().coerceIn(0, 255)
@@ -163,26 +203,24 @@ class ControllerRenderer(private val density: Float) {
             else -> borderPaint
         }
 
-        when (rc.shape) {
-            "stick" -> {
+        when {
+            isStick -> {
                 val outerR = rc.w / 2f
-                val innerR = outerR * 0.72f
-                canvas.drawCircle(0f, 0f, outerR, bgPaint)
+                val midR = outerR * 0.78f
+                canvas.drawCircle(0f, 0f, outerR, stickBasePaint)
                 canvas.drawCircle(0f, 0f, outerR, if (pressed) accentBrightPaint else accentPaint)
-                canvas.drawCircle(0f, 0f, innerR, borderPaint)
+                canvas.drawCircle(0f, 0f, midR, borderPaint)
             }
-            "arrow" -> drawArrow(canvas, rc, pressed)
-            "rrect" -> {
+            rc.shape == "arrow" -> drawArrow(canvas, rc, pressed)
+            rc.shape == "rrect" -> {
                 rect.set(-rc.w / 2f, -rc.h / 2f, rc.w / 2f, rc.h / 2f)
-                val rad = (rc.h / 2f).coerceAtMost(d(16f)) // pill shape seperti mockup
+                val rad = (rc.h / 2f).coerceAtMost(d(16f))
                 canvas.drawRoundRect(rect, rad, rad, bgPaint)
                 canvas.drawRoundRect(rect, rad, rad, stroke)
-                if (isExit) {
-                    textPaint.color = Color.parseColor("#f08080")
-                } else if (pressed || isGuide) {
-                    textPaint.color = Color.parseColor("#22d3ee")
-                } else {
-                    textPaint.color = Color.parseColor("#e6e9ef")
+                textPaint.color = when {
+                    isExit -> Color.parseColor("#f08080")
+                    pressed || isGuide -> Color.parseColor("#22d3ee")
+                    else -> Color.parseColor("#e6e9ef")
                 }
                 drawLabel(canvas, rc, textPaint)
                 textPaint.color = Color.parseColor("#e6e9ef")
@@ -192,7 +230,7 @@ class ControllerRenderer(private val density: Float) {
                 canvas.drawCircle(0f, 0f, r, bgPaint)
                 canvas.drawCircle(0f, 0f, r, stroke)
                 if (isGuide) {
-                    canvas.drawCircle(0f, 0f, r * 0.86f, accentPaint)
+                    canvas.drawCircle(0f, 0f, r * 0.84f, accentPaint)
                 }
                 textPaint.color = when {
                     pressed || isGuide -> Color.parseColor("#22d3ee")
@@ -210,11 +248,11 @@ class ControllerRenderer(private val density: Float) {
         canvas.restoreToCount(save)
     }
 
-    /** Thumb stick konsentris pada offset (dx,dy) dari pusat stick. */
+    /** Thumb stick konsentris ganda pada offset (dx,dy) dari pusat stick. */
     fun drawStickThumb(canvas: Canvas, rc: ResolvedControl, dx: Float, dy: Float, opacityF: Float) {
         val outerR = rc.w / 2f
         val thumbR = (outerR * 0.44f).coerceAtLeast(d(6f))
-        val maxR = (outerR - thumbR * 0.85f).coerceAtLeast(0f)
+        val maxR = (outerR - thumbR * 0.80f).coerceAtLeast(0f)
         val rawLen = kotlin.math.sqrt(dx * dx + dy * dy)
         val clampedX: Float
         val clampedY: Float
@@ -228,23 +266,27 @@ class ControllerRenderer(private val density: Float) {
         val tx = rc.cx + clampedX
         val ty = rc.cy + clampedY
 
-        thumbPaint.alpha = (220 * opacityF).toInt().coerceIn(0, 255)
-        accentBrightPaint.alpha = (230 * opacityF).toInt().coerceIn(0, 255)
-        dotPaint.alpha = (240 * opacityF).toInt().coerceIn(0, 255)
+        thumbPaint.alpha = (230 * opacityF).toInt().coerceIn(0, 255)
+        thumbInnerPaint.alpha = (210 * opacityF).toInt().coerceIn(0, 255)
+        accentBrightPaint.alpha = (240 * opacityF).toInt().coerceIn(0, 255)
+        borderPaint.alpha = (200 * opacityF).toInt().coerceIn(0, 255)
+        dotPaint.alpha = (255 * opacityF).toInt().coerceIn(0, 255)
 
         canvas.drawCircle(tx, ty, thumbR, thumbPaint)
+        canvas.drawCircle(tx, ty, thumbR * 0.72f, thumbInnerPaint)
         canvas.drawCircle(tx, ty, thumbR, accentBrightPaint)
-        canvas.drawCircle(tx, ty, (thumbR * 0.24f).coerceAtLeast(d(2.5f)), dotPaint)
+        canvas.drawCircle(tx, ty, thumbR * 0.72f, borderPaint)
+        canvas.drawCircle(tx, ty, (thumbR * 0.25f).coerceAtLeast(d(2.5f)), dotPaint)
     }
 
     private fun drawArrow(canvas: Canvas, rc: ResolvedControl, pressed: Boolean) {
-        val s = rc.w * 0.44f
+        val s = rc.w * 0.42f
         path.reset()
         when (rc.spec.dir) {
-            "up" -> { path.moveTo(0f, -s); path.lineTo(s * 0.72f, s * 0.55f); path.lineTo(-s * 0.72f, s * 0.55f) }
-            "down" -> { path.moveTo(0f, s); path.lineTo(s * 0.72f, -s * 0.55f); path.lineTo(-s * 0.72f, -s * 0.55f) }
-            "left" -> { path.moveTo(-s, 0f); path.lineTo(s * 0.55f, -s * 0.72f); path.lineTo(s * 0.55f, s * 0.72f) }
-            else -> { path.moveTo(s, 0f); path.lineTo(-s * 0.55f, -s * 0.72f); path.lineTo(-s * 0.55f, s * 0.72f) }
+            "up" -> { path.moveTo(0f, -s); path.lineTo(s * 0.72f, s * 0.52f); path.lineTo(-s * 0.72f, s * 0.52f) }
+            "down" -> { path.moveTo(0f, s); path.lineTo(s * 0.72f, -s * 0.52f); path.lineTo(-s * 0.72f, -s * 0.52f) }
+            "left" -> { path.moveTo(-s, 0f); path.lineTo(s * 0.52f, -s * 0.72f); path.lineTo(s * 0.52f, s * 0.72f) }
+            else -> { path.moveTo(s, 0f); path.lineTo(-s * 0.52f, -s * 0.72f); path.lineTo(-s * 0.52f, s * 0.72f) }
         }
         path.close()
         canvas.drawPath(path, if (pressed) arrowPressedPaint else arrowPaint)

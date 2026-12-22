@@ -194,40 +194,21 @@ if [ ! -f "$CACHE/wine-tools/.done" ]; then
   # hasil diharapkan: configure error "winebuild is required" → tercatat di log
 fi
 
-install_wine_dist() { # salin hasil build sukses ke jniLibs/assets
+install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (dukung wine64 maupun wine WoW64)
   if [ -f "$CACHE/wine-dist/bin/wine64" ]; then
     cp "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
+  elif [ -f "$CACHE/wine-dist/bin/wine" ]; then
+    cp "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
   fi
   cp -r "$CACHE/wine-dist/lib"/* "$ASSETS/" 2>/dev/null || true
 }
 
 WINE_OK=0
-# ---- 3c. EXP API 28: posix_spawnp ADA di bionic 28 → cross-build langsung ----
-if [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
-  if run_exp "wine-api28" bash -c '
-      cd "$0/.." && rm -rf "$0/wine-build" && mkdir -p "$0/wine-build" && cd "$0/wine-build"
-      export PATH="$1/bin:$PATH"
-      export CC=aarch64-linux-android28-clang CXX=aarch64-linux-android28-clang++
-      export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
-      export PKG_CONFIG_PATH=""
-      "$0/hangover/wine/configure" \
-        --prefix="$0/wine-dist" \
-        --host=aarch64-linux-android \
-        --with-wine-tools="$0/wine-tools" \
-        --enable-archs=aarch64 \
-        --without-x --without-freetype --without-fontconfig \
-        --without-cups --without-dbus --without-pulse \
-        --without-gstreamer --without-oss --without-mingw \
-        --disable-tests && make -j"$(nproc)" && make install' \
-    "$CACHE" "$TOOLCHAIN" "$ROOT"; then
-    install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
-  fi
-fi
+TARGET_API="${EXESTART_TARGET_API:-26}"
 
-# ---- 3d. EXP API 26 + shim posix_spawn (fork+exec — compat/posix_spawnp_shim.c) ----
-if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
+# ---- 3c. EXP API 26 + shim Android 8 (prioritas utama saat TARGET_API=26) ----
+if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
   if [ ! -f "$CACHE/wine-shim/.done" ]; then
-    # kompilasi shim → object statis; di-link ke libwine via LDFLAGS
     if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -c \
         "$ROOT/compat/posix_spawnp_shim.c" \
         -I"$ROOT/compat" -o "$CACHE/posix_spawn_shim.o" \
@@ -247,8 +228,13 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
         export PATH="$1/bin:$PATH"
         export CC=aarch64-linux-android26-clang CXX=aarch64-linux-android26-clang++
         export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
-        export CFLAGS="${CFLAGS:-} -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
+        export PKG_CONFIG_PATH=""
+        export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=26 -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
         export LDFLAGS="${LDFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
+        export ac_cv_func_posix_spawn=yes
+        export ac_cv_func_posix_spawnp=yes
+        export ac_cv_func_getrandom=yes
+        export ac_cv_func_memfd_create=yes
         "$0/hangover/wine/configure" \
           --prefix="$0/wine-dist" \
           --host=aarch64-linux-android \
@@ -261,6 +247,28 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
       "$CACHE" "$TOOLCHAIN" "$ROOT"; then
       install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
     fi
+  fi
+fi
+
+# ---- 3d. EXP API 28: pembanding jika API 26 shim gagal ----
+if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
+  if run_exp "wine-api28" bash -c '
+      cd "$0/.." && rm -rf "$0/wine-build" && mkdir -p "$0/wine-build" && cd "$0/wine-build"
+      export PATH="$1/bin:$PATH"
+      export CC=aarch64-linux-android28-clang CXX=aarch64-linux-android28-clang++
+      export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
+      export PKG_CONFIG_PATH=""
+      "$0/hangover/wine/configure" \
+        --prefix="$0/wine-dist" \
+        --host=aarch64-linux-android \
+        --with-wine-tools="$0/wine-tools" \
+        --enable-archs=aarch64 \
+        --without-x --without-freetype --without-fontconfig \
+        --without-cups --without-dbus --without-pulse \
+        --without-gstreamer --without-oss --without-mingw \
+        --disable-tests && make -j"$(nproc)" && make install' \
+    "$CACHE" "$TOOLCHAIN" "$ROOT"; then
+    install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
   fi
 fi
 

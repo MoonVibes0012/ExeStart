@@ -195,15 +195,49 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     argv.push(std::ptr::null());
 
     // Bangun envp SEBELUM fork() agar child hanya memanggil fungsi async-signal-safe (tanpa setenv).
+    let prefix_str = prefix_c.to_string_lossy().into_owned();
+    let wine_dir = std::path::Path::new(wine_c.to_string_lossy().as_ref())
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned());
+    let fallback_tmp = format!("{prefix_str}/drive_c/windows/temp");
+    let has_tmpdir = std::env::var_os("TMPDIR").is_some();
+    let has_home = std::env::var_os("HOME").is_some();
+    let prev_ld = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+
     let mut env_strings: Vec<CString> = std::env::vars()
-        .filter(|(k, _)| k != "WINEPREFIX" && k != "WINEDEBUG")
+        .filter(|(k, _)| {
+            k != "WINEPREFIX"
+                && k != "WINEDEBUG"
+                && k != "WINEESYNC"
+                && k != "WINEFSYNC"
+                && k != "WINEDLLOVERRIDES"
+                && k != "LD_LIBRARY_PATH"
+        })
         .filter_map(|(k, v)| CString::new(format!("{k}={v}")).ok())
         .collect();
-    if let Ok(s) = CString::new(format!("WINEPREFIX={}", prefix_c.to_string_lossy())) {
+    if let Ok(s) = CString::new(format!("WINEPREFIX={prefix_str}")) {
         env_strings.push(s);
     }
     if let Ok(s) = CString::new("WINEDEBUG=-all") {
         env_strings.push(s);
+    }
+    // Android 8: hindari futex2/eventfd esync/fsync & menu builder hang
+    if let Ok(s) = CString::new("WINEESYNC=0") { env_strings.push(s); }
+    if let Ok(s) = CString::new("WINEFSYNC=0") { env_strings.push(s); }
+    if let Ok(s) = CString::new("WINEDLLOVERRIDES=winemenubuilder.exe=d") { env_strings.push(s); }
+    if !has_tmpdir {
+        if let Ok(s) = CString::new(format!("TMPDIR={fallback_tmp}")) { env_strings.push(s); }
+    }
+    if !has_home {
+        if let Ok(s) = CString::new(format!("HOME={prefix_str}")) { env_strings.push(s); }
+    }
+    let ld_val = match wine_dir {
+        Some(ref wd) if !wd.is_empty() && !prev_ld.is_empty() => format!("{wd}:{prev_ld}"),
+        Some(ref wd) if !wd.is_empty() => wd.clone(),
+        _ => prev_ld,
+    };
+    if !ld_val.is_empty() {
+        if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) { env_strings.push(s); }
     }
     let mut envp: Vec<*const c_char> = env_strings.iter().map(|s| s.as_ptr()).collect();
     envp.push(std::ptr::null());

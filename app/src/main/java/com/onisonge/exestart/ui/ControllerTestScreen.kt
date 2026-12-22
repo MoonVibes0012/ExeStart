@@ -131,7 +131,7 @@ object ControllerTestScreen {
             renderer.drawGroupHousings(canvas, resolved, 1.0f)
             for (rc in resolved) {
                 renderer.drawControl(canvas, rc, rc.spec.id in pressed, 1.0f)
-                if (rc.shape == "stick") {
+                if (rc.shape == "stick" || rc.spec.type == "stick") {
                     val st = router.stickState(rc.spec.id)
                     renderer.drawStickThumb(canvas, rc, st?.thumbX ?: 0f, st?.thumbY ?: 0f, 1.0f)
                 }

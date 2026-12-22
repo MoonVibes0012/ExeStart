@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var logCapture: LogCapture
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running = false
+    private var currentScreen = "home"
     private lateinit var root: LinearLayout
     private lateinit var screen: FrameLayout
 
@@ -49,6 +50,16 @@ class MainActivity : Activity() {
         root.addView(screen, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        scope.launch(Dispatchers.IO) {
+            val existing = ExeFilePicker(applicationContext).loadExisting()
+            if (existing.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    pickers.clear()
+                    pickers.addAll(existing)
+                    if (currentScreen == "home") showHome()
+                }
+            }
+        }
         showHome()
     }
 
@@ -115,6 +126,7 @@ class MainActivity : Activity() {
 
     // ---------- PANEL 1: HOME ----------
     private fun showHome() {
+        currentScreen = "home"
         screen.removeAllViews()
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
@@ -217,6 +229,7 @@ class MainActivity : Activity() {
 
     // ---------- PANEL 2: CONFIG ----------
     private fun showConfig(imp: ExeFilePicker.ImportResult) {
+        currentScreen = "config"
         screen.removeAllViews()
         val exe = imp.file
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
@@ -279,6 +292,7 @@ class MainActivity : Activity() {
 
     // ---------- PANEL 3: RUNNING / LOG ----------
     private fun launch(exe: File, argLine: String) {
+        currentScreen = "running"
         val prefix = prefixMgr.ensurePrefix()
         running = true
         screen.removeAllViews()
@@ -307,32 +321,48 @@ class MainActivity : Activity() {
         })
         screen.addView(col)
         scope.launch(Dispatchers.IO) {
-            val args = argLine.split(" ").filter { it.isNotBlank() }.toTypedArray()
+            val args = splitArgs(argLine)
             val pOut = android.os.ParcelFileDescriptor.createPipe()
             val pErr = android.os.ParcelFileDescriptor.createPipe()
-            // sisi baca dipakai LogCapture via stream; sisi tulis diberikan ke native
             val readOut = android.os.ParcelFileDescriptor.AutoCloseInputStream(pOut[0])
             val readErr = android.os.ParcelFileDescriptor.AutoCloseInputStream(pErr[0])
+            val uiLog = ArrayDeque<String>()
+            fun pushLog(line: String) {
+                logCapture.emit(line)
+                synchronized(uiLog) {
+                    uiLog.addLast(line)
+                    while (uiLog.size > 200) uiLog.removeFirst()
+                }
+                val snap = synchronized(uiLog) { uiLog.joinToString("\n") }
+                runOnUiThread { logView.text = snap }
+            }
             scope.launch(Dispatchers.IO) {
                 try {
-                    val br = java.io.BufferedReader(java.io.InputStreamReader(readOut))
-                    val be = java.io.BufferedReader(java.io.InputStreamReader(readErr))
-                    while (true) {
-                        val l1 = br.readLine(); val l2 = be.readLine()
-                        if (l1 == null && l2 == null) break
-                        l1?.let { logCapture.emit(it) }
-                        l2?.let { logCapture.emit(it) }
-                        (l1 ?: l2)?.let { logCapture.emit(it) }
+                    java.io.BufferedReader(java.io.InputStreamReader(readOut)).useLines { seq ->
+                        seq.forEach { pushLog(it) }
                     }
                 } catch (_: Exception) {}
             }
-            val rc = ExeStartJni.execWine(
-                prefixMgr.wineBinary().absolutePath, exe.absolutePath, args,
-                prefix.absolutePath, exe.parent, pOut[1].fd, pErr[1].fd)
+            scope.launch(Dispatchers.IO) {
+                try {
+                    java.io.BufferedReader(java.io.InputStreamReader(readErr)).useLines { seq ->
+                        seq.forEach { pushLog(it) }
+                    }
+                } catch (_: Exception) {}
+            }
+            val rc = try {
+                ExeStartJni.execWine(
+                    prefixMgr.wineBinary().absolutePath, exe.absolutePath, args,
+                    prefix.absolutePath, exe.parent, pOut[1].fd, pErr[1].fd)
+            } finally {
+                try { pOut[1].close() } catch (_: Exception) {}
+                try { pErr[1].close() } catch (_: Exception) {}
+            }
             withContext(Dispatchers.Main) {
                 running = false
                 if (rc == 127) showErrorToast("Wine gagal start · exit 127")
                 else if (rc != 0) showErrorToast("exit $rc")
+                pushLog("[ExeStart] selesai (exit $rc) — ketuk ← untuk kembali")
             }
         }
     }
@@ -368,6 +398,7 @@ class MainActivity : Activity() {
 
     // ---------- PANEL 6: SETTINGS + CONTROLLER ----------
     private fun showSettings() {
+        currentScreen = "settings"
         screen.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
         col.addView(titleBar("Settings") { showHome() })
@@ -382,7 +413,8 @@ class MainActivity : Activity() {
         col.addView(com.onisonge.exestart.ui.ControllerSettingsScreen.build(
             this,
             onOpenTest = { showControllerTest() },
-            onImportRequest = { pickLayoutJson() }
+            onImportRequest = { pickLayoutJson() },
+            onOpenCheatMode = { showCheatMode() }
         ))
 
         col.addView(header("ABOUT"))
@@ -403,6 +435,7 @@ class MainActivity : Activity() {
     }
 
     private fun showControllerTest() {
+        currentScreen = "test"
         screen.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
         col.addView(titleBar("Controller Test") { showSettings() })
@@ -410,9 +443,22 @@ class MainActivity : Activity() {
         screen.addView(col)
     }
 
+    private fun showCheatMode() {
+        currentScreen = "cheat"
+        screen.removeAllViews()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        col.addView(titleBar("Cheat Mode") { showSettings() })
+        col.addView(com.onisonge.exestart.ui.CheatModeScreen.build(this))
+        screen.addView(col)
+    }
+
     override fun onBackPressed() {
-        if (running) { /* biarkan proses jalan */ }
-        else if (screen.childCount > 0) showHome() else super.onBackPressed()
+        when (currentScreen) {
+            "running" -> { /* biarkan proses jalan */ }
+            "test", "cheat" -> showSettings()
+            "config", "settings" -> showHome()
+            else -> super.onBackPressed()
+        }
     }
 
     private fun pickLayoutJson() {
@@ -433,6 +479,27 @@ class MainActivity : Activity() {
     private fun exitImmersive() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    }
+
+    private fun splitArgs(raw: String): Array<String> {
+        val out = ArrayList<String>()
+        val cur = StringBuilder()
+        var quote: Char? = null
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            when {
+                quote != null && ch == quote -> quote = null
+                quote == null && (ch == '"' || ch == '\'') -> quote = ch
+                quote == null && ch.isWhitespace() -> {
+                    if (cur.isNotEmpty()) { out.add(cur.toString()); cur.setLength(0) }
+                }
+                else -> cur.append(ch)
+            }
+            i++
+        }
+        if (cur.isNotEmpty()) out.add(cur.toString())
+        return out.toTypedArray()
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
