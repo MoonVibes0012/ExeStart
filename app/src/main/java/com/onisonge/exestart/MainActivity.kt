@@ -312,7 +312,7 @@ class MainActivity : Activity() {
                     setTextColor(Color.parseColor("#6c7688"))
                     typeface = mono; textSize = 10f
                     maxLines = 1
-                    ellipsize = android.text.TextUtils.MIDDLE
+                    ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 val menuBtn = TextView(this).apply {
                     text = "···"

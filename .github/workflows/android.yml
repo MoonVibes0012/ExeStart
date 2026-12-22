@@ -203,7 +203,9 @@ jobs:
           ls -lh app/src/main/jniLibs/arm64-v8a/ || true
 
       - name: Gradle assembleDebug
-        run: ./gradlew --no-daemon assembleDebug 2>&1 | tee gradle-build.log
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug 2>&1 | tee gradle-build.log
 
       - name: Verify APK
         run: |
@@ -225,4 +227,4 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             gradle-build.log
-          if-no-files-found: error
+          if-no-files-found: warn
