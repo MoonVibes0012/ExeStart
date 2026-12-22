@@ -199,11 +199,22 @@ if [ ! -f "$CACHE/wine-tools/.done" ]; then
   # hasil diharapkan: configure error "winebuild is required" → tercatat di log
 fi
 
-install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (dukung wine64 maupun wine WoW64)
+wine_dist_ready() { # ada loader biner, atau pohon DLL Unix/PE khas instalasi Wine
+  [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ] \
+    || [ -d "$CACHE/wine-dist/lib/wine" ] \
+    || [ -n "$(find "$CACHE/wine-dist" -name 'ntdll.so' -print -quit 2>/dev/null)" ] \
+    || [ -n "$(find "$CACHE/wine-dist" -name 'ntdll.a' -print -quit 2>/dev/null)" ]
+}
+
+install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (dukung wine64, wine WoW64, dan layout lib/wine)
   if [ -f "$CACHE/wine-dist/bin/wine64" ]; then
     cp "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
   elif [ -f "$CACHE/wine-dist/bin/wine" ]; then
     cp "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
+  fi
+  mkdir -p "$ASSETS"
+  if [ -d "$CACHE/wine-dist/lib/wine" ]; then
+    cp -a "$CACHE/wine-dist/lib/wine/." "$ASSETS/"
   fi
   cp -r "$CACHE/wine-dist/lib"/* "$ASSETS/" 2>/dev/null || true
 }
@@ -234,7 +245,7 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
         export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
         export PKG_CONFIG_PATH=""
         export enable_wineandroid_drv=no
-        export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
+        export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -isystem $1/sysroot/usr/include -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
         export LDFLAGS="${LDFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
         export LDEXECFLAGS="${LDEXECFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
         export ac_cv_func_posix_spawn=yes
@@ -251,14 +262,16 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
           --without-cups --without-dbus --without-pulse \
           --without-gstreamer --without-oss --without-mingw \
           --disable-tests && \
-        rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
-        ( make -k -j"$(nproc)" || true; make install || true )' \
+        mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
+        ( make -k -j"$(nproc)" || true; \
+          make install > "$0/wine-status/wine-install-api26.log" 2>&1 || true; \
+          find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api26.txt" 2>/dev/null || true )' \
       "$CACHE" "$TOOLCHAIN" "$ROOT"; then
-      : # status eksperimen dicatat; keberhasilan ditentukan oleh bin/wine64 di bawah
+      : # status eksperimen dicatat; keberhasilan ditentukan oleh isi dist di bawah
     fi
-    if [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ]; then
+    if wine_dist_ready; then
       install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
-      echo "  wine-api26-shim: dist wine loader terdeteksi → WINE_OK=1"
+      echo "  wine-api26-shim: dist Wine terdeteksi → WINE_OK=1"
     fi
   fi
 fi
@@ -272,6 +285,7 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
       export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
       export PKG_CONFIG_PATH=""
       export enable_wineandroid_drv=no
+      export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=28 -isystem $1/sysroot/usr/include"
       "$0/hangover/wine/configure" \
         --prefix="$0/wine-dist" \
         --host=aarch64-linux-android \
@@ -282,28 +296,41 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
         --disable-tests && \
-      rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
-      ( make -k -j"$(nproc)" || true; make install || true )' \
+      mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
+      ( make -k -j"$(nproc)" || true; \
+        make install > "$0/wine-status/wine-install-api28.log" 2>&1 || true; \
+        find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api28.txt" 2>/dev/null || true )' \
     "$CACHE" "$TOOLCHAIN" "$ROOT"; then
     :
   fi
-  if [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ]; then
+  if wine_dist_ready; then
     install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
-    echo "  wine-api28: dist wine loader terdeteksi → WINE_OK=1"
+    echo "  wine-api28: dist Wine terdeteksi → WINE_OK=1"
   fi
 fi
 
 echo "  wine-status ringkasan:"
 cat "$WINE_STATUS/summary.jsonl" 2>/dev/null || true
+
+# Diagnostik iterasi: isi wine-dist + jumlah .so di build tree (selalu direkam ke artifact).
+{
+  echo "== wine-dist tree (maxdepth 5) =="
+  find "$CACHE/wine-dist" -maxdepth 5 2>/dev/null | sort
+  echo "== counts =="
+  echo "dist files: $(find "$CACHE/wine-dist" -type f 2>/dev/null | wc -l)"
+  echo "build .so: $(find "$CACHE/wine-build" -name '*.so' 2>/dev/null | wc -l)"
+  echo "build PE dll/exe: $(find "$CACHE/wine-build" \( -name '*.dll' -o -name '*.exe' \) 2>/dev/null | wc -l)"
+} > "$WINE_STATUS/wine-diagnostic-tree.txt" 2>&1 || true
+
 if [ "$WINE_OK" = 0 ]; then
   echo "  SEMUA eksperimen wine gagal → fallback no-wine (libbox64.so tetap dihasilkan)."
   echo "  Catat iterasi berikutnya di docs/WINE_ANDROID8_MIGRATION.md §progress tracker."
 fi
 
 # Rehydrasi hasil wine dari cache (bila ada) — BH-16
-if [ "$WINE_OK" = 0 ] && [ -f "$CACHE/wine-dist/.done" ] && [ -f "$CACHE/wine-dist/bin/wine64" ]; then
+if [ "$WINE_OK" = 0 ] && [ -f "$CACHE/wine-dist/.done" ] && wine_dist_ready; then
   install_wine_dist; WINE_OK=1
-  echo "  libwine64.so/assets direhidrasi dari cache wine-dist"
+  echo "  dist Wine direhidrasi dari cache wine-dist"
 fi
 
 echo "[4/4] verifikasi .so arm64"

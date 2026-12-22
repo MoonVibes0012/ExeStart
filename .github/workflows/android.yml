@@ -116,6 +116,7 @@ jobs:
         run: |
           mkdir -p ci-logs/wine-status
           cp ~/.cache/exestart-hangover/wine-status/*.log ci-logs/wine-status/ 2>/dev/null || true
+          cp ~/.cache/exestart-hangover/wine-status/*.txt ci-logs/wine-status/ 2>/dev/null || true
           cp ~/.cache/exestart-hangover/wine-status/summary.jsonl ci-logs/wine-status/ 2>/dev/null || true
           find ci-logs -type f | sort
 
