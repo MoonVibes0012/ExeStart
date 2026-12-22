@@ -3,7 +3,7 @@
 - cargo test --all-targets: 42 + 4 + 3 = 49 passed, 0 failed ✅
 - cargo clippy --all-targets -- -D warnings: bersih, 0 warning ✅
 ## Kotlin/JVM
-- ./gradlew testDebugUnitTest: 8+7+13+4 = 32 tests, 0 failures ✅
+- ./gradlew testDebugUnitTest: PeValidatorExtFallbackTest 5 + PeValidatorTest 4 + LayoutSerializationTest 8 + MappingTest 7 + VirtualControllerTest 13 = **37 tests**, 0 failures ✅ (run 51159886670, workflow Unit tests)
 ## Python PE compat
 - tests/test_pe_compat.py: 12 passed, 0 failed ✅
 ## Static check APK
