@@ -199,23 +199,32 @@ if [ ! -f "$CACHE/wine-tools/.done" ]; then
   # hasil diharapkan: configure error "winebuild is required" → tercatat di log
 fi
 
-wine_dist_ready() { # ada loader biner, atau pohon DLL Unix/PE khas instalasi Wine
-  [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ] \
-    || [ -d "$CACHE/wine-dist/lib/wine" ] \
-    || [ -n "$(find "$CACHE/wine-dist" -name 'ntdll.so' -print -quit 2>/dev/null)" ] \
-    || [ -n "$(find "$CACHE/wine-dist" -name 'ntdll.a' -print -quit 2>/dev/null)" ]
+# Android/Hangover configure memakai exec_prefix=${prefix}/arm64-v8a
+# (configure.ac aarch64) → loader & DLL berada di wine-dist/arm64-v8a/...
+DIST_ARM="$CACHE/wine-dist/arm64-v8a"
+
+wine_dist_ready() { # ada loader biner, atau pohon DLL khas instalasi Wine (layout Android maupun generic)
+  [ -f "$DIST_ARM/bin/wine64" ] || [ -f "$DIST_ARM/bin/wine" ] \
+    || [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ] \
+    || [ -d "$DIST_ARM/lib/wine" ] || [ -d "$CACHE/wine-dist/lib/wine" ] \
+    || [ -n "$(find "$CACHE/wine-dist" \( -name 'ntdll.so' -o -name 'ntdll.a' \) -print -quit 2>/dev/null)" ]
 }
 
-install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (dukung wine64, wine WoW64, dan layout lib/wine)
-  if [ -f "$CACHE/wine-dist/bin/wine64" ]; then
+install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (layout Android arm64-v8a maupun generic)
+  if [ -f "$DIST_ARM/bin/wine64" ]; then
+    cp "$DIST_ARM/bin/wine64" "$JNILIBS/libwine64.so"
+  elif [ -f "$DIST_ARM/bin/wine" ]; then
+    cp "$DIST_ARM/bin/wine" "$JNILIBS/libwine64.so"
+  elif [ -f "$CACHE/wine-dist/bin/wine64" ]; then
     cp "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
   elif [ -f "$CACHE/wine-dist/bin/wine" ]; then
     cp "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
   fi
   mkdir -p "$ASSETS"
-  if [ -d "$CACHE/wine-dist/lib/wine" ]; then
-    cp -a "$CACHE/wine-dist/lib/wine/." "$ASSETS/"
-  fi
+  for _d in "$DIST_ARM/lib/wine" "$CACHE/wine-dist/lib/wine"; do
+    [ -d "$_d" ] && cp -a "$_d/." "$ASSETS/"
+  done
+  cp -r "$DIST_ARM/lib"/* "$ASSETS/" 2>/dev/null || true
   cp -r "$CACHE/wine-dist/lib"/* "$ASSETS/" 2>/dev/null || true
 }
 
@@ -245,7 +254,7 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
         export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
         export PKG_CONFIG_PATH=""
         export enable_wineandroid_drv=no
-        export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -isystem $1/sysroot/usr/include -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
+        export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
         export LDFLAGS="${LDFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
         export LDEXECFLAGS="${LDEXECFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
         export ac_cv_func_posix_spawn=yes
@@ -262,7 +271,7 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
           --without-cups --without-dbus --without-pulse \
           --without-gstreamer --without-oss --without-mingw \
           --disable-tests && \
-        mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
+        rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
         ( make -k -j"$(nproc)" || true; \
           make install > "$0/wine-status/wine-install-api26.log" 2>&1 || true; \
           find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api26.txt" 2>/dev/null || true )' \
@@ -285,7 +294,7 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
       export AR=llvm-ar RANLIB=llvm-ranlib LD=ld.lld STRIP=llvm-strip
       export PKG_CONFIG_PATH=""
       export enable_wineandroid_drv=no
-      export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=28 -isystem $1/sysroot/usr/include"
+      export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=28"
       "$0/hangover/wine/configure" \
         --prefix="$0/wine-dist" \
         --host=aarch64-linux-android \
@@ -296,7 +305,7 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
         --disable-tests && \
-      mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
+      rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
       ( make -k -j"$(nproc)" || true; \
         make install > "$0/wine-status/wine-install-api28.log" 2>&1 || true; \
         find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api28.txt" 2>/dev/null || true )' \
