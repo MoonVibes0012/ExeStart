@@ -181,7 +181,12 @@ kriteria keluar eksplisit — jangan menggabung opsi dalam 1 iterasi CI.
 | Prebuilt (opsi E) | ❌ tidak dipakai | — | alasan lisensi/bionic §3.E |
 | Box64 BOX32 (PE32 jalur) | ❌ iter 1 | rev B CI 50675275780 | `-DBOX32=ON` compile gagal ±1,5 menit di v0.3.8 bionic; non-fatal; log di wine-status/box64-box32-configure.log |
 | wine-tools host | ✅ OK 37 s | rev B CI 50675275780 | `make __tooldeps__` host sukses (bukti rev A error 32-bit tidak muncul di runner ubuntu-latest) |
-| libwine64.so di APK | ❌ belum | — | sampai opsinya membuang .so valid |
+| Wine exp iter 2 (nls seed + `make -k`) | ✅ dieksekusi ❌ hasil | `ddd7a83` / run 51096645185 | `locale.nls` + `c_*.nls` di-seed ke `wine-tools/nls/`; log per-eksperimen kini masuk artifact; build ~7,5 menit tetapi belum ada dist |
+| Wine exp iter 3 (shim typedef + stub compat) | ✅ dieksekusi ❌ hasil | `38678e7` / run 51102690740 | heap-ABI `posix_spawn*`; stub `pipe2/sched_getcpu/process_vm_*/futimes`; sisa kelas error: PE ffmpeg/jxr `sys/cdefs.h`, simbol `wineserver`, signature `futimes(fd,tv)` |
+| Wine exp iter 4 (rebuild shim + `LDEXECFLAGS` + `futimens`) | ✅ dieksekusi ❌ hasil | `6aecef5` / run 51109312390 | shim object selalu rebuild; objek compat masuk `wineserver` via `LDEXECFLAGS`; `futimes` memakai `futimens(fd,...)`; deteksi awal masih mengasumsikan `bin/wine64` |
+| Wine exp iter 5 (diagnostik dist + layout terbuka) | ⚠️ di-cancel | `b769406` / run 51114232359 | mencoba mempertahankan dir ffmpeg/jxr + sysroot PE; build terlalu lama pada runner 180 menit; install log dan daftar file dist ditambahkan untuk iter berikut |
+| Wine exp iter 6 (layout `arm64-v8a` exec_prefix) | ⏳ berjalan | `69cd47f` / run 51119019778 | `configure.ac` Android memakai `${prefix}/arm64-v8a`; ready detection + packaging kini meninjau `wine-dist/arm64-v8a/{bin,lib/wine}`; ffmpeg/jxr opsional kembali disuppresi cepat |
+| libwine64.so / assets wine di APK | ❌ belum | — | sampai distribusi Wine valid terdeteksi oleh `wine_dist_ready()` dan dipakai workflow `with-wine` |
 
 ## 5. Perintah build Wine (referensi — pin, env, error & solusi)
 
