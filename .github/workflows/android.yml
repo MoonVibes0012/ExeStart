@@ -191,6 +191,19 @@ jobs:
           name: hangover-native-libs
           path: .
 
+      # download-artifact@v4 mengekstrak satu artifact ke ./<nama-artifact>/ dengan layout
+      # relatif (jniLibs/... · wine/...) — bukan app/src/main/... → salin ke source tree
+      # supaya box64/wine benar-benar dikemas Gradle ke dalam APK.
+      - name: Stage native libs into app source tree
+        run: |
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/wine
+          find . -type f -path '*jniLibs/arm64-v8a/*.so' ! -path './app/src/main/jniLibs/*' -print0 |
+            while IFS= read -r -d '' f; do cp -f "$f" app/src/main/jniLibs/arm64-v8a/; done
+          find . -type d -name wine ! -path './app/src/main/assets/wine*' |
+            while IFS= read -r d; do cp -a "$d/." app/src/main/assets/wine/ 2>/dev/null || true; done
+          echo "== staged jniLibs =="; ls -lh app/src/main/jniLibs/arm64-v8a/ || true
+          echo "== staged wine assets =="; find app/src/main/assets/wine -type f | head -10 || true
+
       - name: Determine wine availability (dari isi artifact)
         id: wine
         run: |
