@@ -228,6 +228,20 @@ install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a da
     mkdir -p "$ASSETS/aarch64-windows"
     find "$_src/aarch64-windows" -type f \( -name '*.dll' -o -name '*.exe' \) -exec cp -a {} "$ASSETS/aarch64-windows/" \; 2>/dev/null || true
   done
+  # Fallback Android tidak memasang loader/wineserver ke prefix; salin dari build tree bila ada.
+  if [ ! -f "$JNILIBS/libwine64.so" ] && [ -f "$CACHE/wine-build/loader/wine" ]; then
+    cp "$CACHE/wine-build/loader/wine" "$JNILIBS/libwine64.so"
+  fi
+  if [ -f "$CACHE/wine-build/server/wineserver" ]; then
+    cp "$CACHE/wine-build/server/wineserver" "$JNILIBS/libwineserver.so"
+  fi
+  # PE runtime binaries yang ter-link di build tree (bukan arsip statis .a); relatif path dipertahankan.
+  if [ -d "$CACHE/wine-build" ]; then
+    ( cd "$CACHE/wine-build" && find . -type f \( -name '*.dll' -o -name '*.exe' \) | while IFS= read -r f; do
+        mkdir -p "$ASSETS/aarch64-windows/$(dirname "$f")"
+        cp -a "$f" "$ASSETS/aarch64-windows/$f"
+      done ) 2>/dev/null || true
+  fi
 }
 
 WINE_OK=0
