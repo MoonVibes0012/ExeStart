@@ -271,9 +271,9 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
           --without-cups --without-dbus --without-pulse \
           --without-gstreamer --without-oss --without-mingw \
           --disable-tests && \
-        rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
+        mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
         ( make -k -j"$(nproc)" || true; \
-          make install > "$0/wine-status/wine-install-api26.log" 2>&1 || true; \
+          make -k install > "$0/wine-status/wine-install-api26.log" 2>&1 || true; \
           find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api26.txt" 2>/dev/null || true )' \
       "$CACHE" "$TOOLCHAIN" "$ROOT"; then
       : # status eksperimen dicatat; keberhasilan ditentukan oleh isi dist di bawah
@@ -305,9 +305,9 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
         --disable-tests && \
-      rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
+      mkdir -p libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
       ( make -k -j"$(nproc)" || true; \
-        make install > "$0/wine-status/wine-install-api28.log" 2>&1 || true; \
+        make -k install > "$0/wine-status/wine-install-api28.log" 2>&1 || true; \
         find "$0/wine-dist" -type f | sort > "$0/wine-status/wine-dist-files-api28.txt" 2>/dev/null || true )' \
     "$CACHE" "$TOOLCHAIN" "$ROOT"; then
     :
