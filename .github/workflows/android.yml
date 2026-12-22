@@ -106,6 +106,9 @@ jobs:
           PIN_WINE: ${{ env.PIN_WINE }}
           PIN_BOX64: ${{ env.PIN_BOX64 }}
           PIN_WOWBOX64: ${{ env.PIN_WOWBOX64 }}
+          # Opsional: set repository variable EXESTART_LLVM_MINGW_URL untuk mengaktifkan
+          # bootstrap PE cross-linker pada iterasi Wine berikutnya; kosong = jalur lama.
+          EXESTART_LLVM_MINGW_URL: ${{ vars.EXESTART_LLVM_MINGW_URL }}
 
       - name: Summarize wine experiments
         if: always()

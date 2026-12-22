@@ -142,6 +142,28 @@ mkdir -p "$WINE_STATUS" "$CACHE/wine-tools" "$CACHE/wine-build" "$CACHE/wine-dis
   fi
 } > "$WINE_STATUS/toolchain-targets.txt" 2>&1 || true
 
+# ---- Bootstrap opsional llvm-mingw (iter 11): PE cross-linker aarch64-w64-mingw32 ----
+# Non-fatal dan opt-in (EXESTART_LLVM_MINGW_URL); jalur default tanpa URL tidak berubah.
+if [ -n "${EXESTART_LLVM_MINGW_URL:-}" ]; then
+  LM_DIR="$CACHE/llvm-mingw"
+  if [ ! -x "$LM_DIR/bin/aarch64-w64-mingw32-clang" ] && [ ! -x "$LM_DIR/bin/x86_64-w64-mingw32-gcc" ]; then
+    echo "  [iter11] bootstrap llvm-mingw dari EXESTART_LLVM_MINGW_URL ..."
+    mkdir -p "$LM_DIR"
+    if curl -fL --retry 3 --connect-timeout 20 -o "$CACHE/llvm-mingw.tar.xz" "$EXESTART_LLVM_MINGW_URL" \
+       && tar -xJf "$CACHE/llvm-mingw.tar.xz" -C "$LM_DIR" --strip-components=1; then
+      echo "llvm-mingw ter-ekstrak ke $LM_DIR"
+    else
+      echo "  [iter11] bootstrap llvm-mingw gagal — dilanjut tanpa (non-fatal)"
+    fi
+  fi
+  if [ -d "$LM_DIR/bin" ]; then
+    export PATH="$LM_DIR/bin:$PATH"
+    echo "llvm-mingw PATH aktif: $LM_DIR" >> "$WINE_STATUS/toolchain-targets.txt"
+    ls "$LM_DIR/bin" | grep -E "aarch64-w64-mingw32|x86_64-w64-mingw32" | sort | head -16 \
+      >> "$WINE_STATUS/toolchain-targets.txt" 2>/dev/null || true
+  fi
+fi
+
 exp_status() { # exp_status <nama> <ok|fail> <durasi-det>
   printf '{"exp":"%s","result":"%s","seconds":%s,"end":"%s"}\n' \
     "$1" "$2" "$3" "$(date -u +%FT%TZ)" >> "$WINE_STATUS/summary.jsonl"
