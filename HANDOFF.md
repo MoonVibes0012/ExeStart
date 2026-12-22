@@ -103,3 +103,27 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 - Overlay/gamepad **belum teruji di perangkat nyata** — hanya unit test JVM + test screen. Screenshot = mockup (docs/img/).
 - Wine belum terbukti menjalankan `.exe` (build parsial di CI; fallback no-wine tetap saat loader absen).
 - `libbox64.so`, aset Wine parsial, dan (bila build tree memuatnya) `libwine64.so`/`libwineserver.so` hanya masuk APK bila stage CI sukses; artifact native libs di-merge sebelum `assembleDebug`.
+
+---
+
+# Sesi 2026-12-23: audit bug BH-21…BH-31 + iter 12 loader bionic
+
+## Ringkasan
+- Semua pekerjaan dikomit realtime ke `main` (14 commit di atas baseline `180b0e7`); push per commit via token inline, token tidak disimpan di `.git/config` atau berkas terlacak.
+- Pipeline hijau: `unit-test` ✅ · `build-hangover` ✅ · `build-apk` ✅ (run `51156644300`, HEAD `9713319`).
+- Bugfix kunci: BH-21 offset Characteristics PE; BH-22 `WINESERVER`/`WINEDLLPATH`; BH-23/24 label tier jujur; BH-25 guard `VirtualControllerService`; BH-26 `check-arm-compat` toleran kosong; BH-27 cache hangover v3; BH-28 cache `.deb` apt (saran pengguna); BH-29/30 gate ELF AArch64 (bukan PE MZ/host); BH-31 buang stale `.done` + dump ELF interpreter/NEEDED.
+
+## Milestone Wine iter 12 (belum validasi perangkat)
+- `wine-api26-shim` menghasilkan `loader/wine` dan `server/wineserver` sebagai **ELF64 PIE AArch64 bionic Android 26** (`file`: interpreter `/system/bin/linker64`, NDK r27c; NEEDED `libc.so` + `libdl.so`).
+- Dipaket ke APK: `libwine64.so` 20 KB, `libwineserver.so` 805 KB, 24 `.so` Unix (`ntdll.so`, `win32u.so`, …), 693 berkas PE `.dll/.exe` build-tree. Artifact `exestart-debug-apk-with-wine` ±193 MB.
+- Statis ✅; **runtime ⏳**: belum ada eksekusi `.exe` di HP. Sandbox VM tanpa emulator/HP.
+
+## Checklist uji perangkat berikutnya (urut)
+1. Sideload APK `with-wine` terbaru (atau salin `jniLibs/arm64-v8a/*.so` + `assets/wine/*` ke app).
+2. Saat start Wine: ekstrak `libwine64.so`/`libwineserver.so` + DLL ke `files/` (apk `assets`/`lib` tidak bisa `execve` langsung di Android).
+3. Set `WINESERVER=<files>/libwineserver.so`, `WINEDLLPATH=<files>/wine/...`, jalankan `wineserver -p` (atau persis skema `execWine` di `jni_export.rs` BH-22).
+4. Jalankan `wine hello.exe`; rekam log. Harapan: tidak lagi exit 127; kemungkinan gap pertama: prefix path DLL, PE loader arm64ec, atau `ntdll.so` Unix belum dipakai loader PE.
+5. Bandingkan dengan artifact `no-wine` (fallback box64) agar regresi UI/overlay terdeteksi.
+
+## Catatan keamanan
+- Token PAT yang ditempel di pesan awal sebaiknya **dicabut** (Settings → Developer settings → Tokens) setelah pekerjaan ini; tidak ada yang menulis ulang ke repo.
