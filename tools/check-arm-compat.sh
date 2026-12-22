@@ -4,7 +4,15 @@ set -euo pipefail
 DIR="${1:-app/src/main/jniLibs/arm64-v8a}"
 READELF=${READELF:-llvm-readelf}
 command -v "$READELF" >/dev/null || READELF=readelf
-for f in "$DIR"/*.so; do
+# BH-26: glob tanpa file jangan dianggap kegagalan (shell polos dengan set -e).
+shopt -s nullglob
+files=("$DIR"/*.so)
+shopt -u nullglob
+if [ "${#files[@]}" -eq 0 ]; then
+  echo "Tidak ada .so di $DIR (mode no-wine/box64 belum dibuild) — lewati audit ELF."
+  exit 0
+fi
+for f in "${files[@]}"; do
   echo "=== $f"
   file "$f"
   "$READELF" -h "$f" | grep -E 'Class|Machine|Type'
