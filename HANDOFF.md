@@ -35,6 +35,31 @@
 - **APK debug terproduksi CI** — artifact `exestart-debug-apk-*` di setiap run; unit test hijau di semua run.
 - Source ZIP user di-merge (37 file), junk `.cxx`/`.gradle`/`local.properties` dihapus dari repo, README ditulis ulang, docs baru: ANDROID8_COMPAT, HANGOVER_BUILD_AUDIT, BUILD_GITHUB, BUG_HUNT_LOG.
 
+---
+
+# Update CI session — 2026-12-23 (Wine iter 10/11 + bugfix BH-21…BH-27)
+
+## Commit push realtime (semua di `main`, satu commit per perubahan)
+- `81372fe` BH-21 PE COFF Characteristics dibaca di `pe+22` (sebelumnya `pe+18` → flag DLL tak pernah terdeteksi); parser Rust + fallback Kotlin + fixture Python/Rust diperbaiki.
+- `7f9ca96` BH-22 `execWine` mengisi `WINESERVER`/`WINEDLLPATH` bila runtime Wine berdampingan dengan loader.
+- `12f20eb` BH-23/24 model tier `loader`/`partial`/`none`: hanya `loader` yang menaikkan `WINE_OK=1`; retry `make loader/wine64|wine server/wineserver` non-fatal; `wine-pe-gap.txt` + `wine-loader-errors.txt`; workflow tidak lagi melabeli aset parsial sebagai `with-wine`.
+- `5074af9` BH-25 `VirtualControllerService.start/stop` ber-try/catch (flag tidak macet saat startService ditolak).
+- `2d0c1c9` BH-26 `check-arm-compat.sh` tahan direktori jniLibs kosong.
+- `9ef4055` BH-27 kunci cache hangover `v2`→`v3` agar perubahan skrip Wine benar-benar rebuild.
+- `c65a602` inventaris target NDK clang + ketersediaan llvm-mingw (`toolchain-targets.txt`).
+- `ec50551` iter 11: bootstrap opt-in llvm-mingw lewat repository variable `EXESTART_LLVM_MINGW_URL` (default kosong → jalur lama tak berubah).
+
+## Status Wine jujur saat ini
+- Dist = **tier `partial`**: 24 `.so` Unix (termasuk `ntdll.so`) + 693 file PE intermediate di build tree; **loader `bin/wine64`/`server/wineserver` belum ter-link**.
+- Blocker utama: NDK clang tak punya target PE `aarch64-windows`; error khas `clang: error` / `sys/cdefs.h not found` pada DLL PE. Iter 11 menyediakan jalur llvm-mingw bila variabel diisi.
+- Job CI tetap hijau (wine non-fatal); APK no-wine/partial-wine tetap terbangun.
+
+## Langkah berikutnya (agent/user)
+1. Isi repo variable `EXESTART_LLVM_MINGW_URL` dengan rilis `llvm-mingw` mstorsjo (`.tar.xz` Ubuntu, sudah memuat `aarch64-w64-mingw32-*`); biarkan kosong untuk mempertahankan jalur sekarang.
+2. Lihat artifact `hangover-build-log` run terbaru: `wine-pe-gap.txt`, `wine-loader-errors.txt`, `toolchain-targets.txt`.
+3. Checklist perangkat (HP arm64 Android 8+) tetap berlaku di bawah; tanpa loader, Start → exit 127 adalah ekspektasi, bukan crash.
+4. **Revoke GitHub token yang pernah dibagikan di chat segera** setelah pekerjaan selesai.
+
 ## Wine (Hangover bionic) — DEFERRED, jujur
 Wine stage gagal pada 3 iterasi wine-spesifik di CI (run 3/4/5):
 1. `configure: error: you must use the --with-wine-tools option when cross-compiling` → fix: native tooldeps (`make __tooldeps__`) dulu.
@@ -44,8 +69,8 @@ Wine stage gagal pada 3 iterasi wine-spesifik di CI (run 3/4/5):
 Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: packaging Termux butuh banyak patch). Sesuai kebijakan fallback rev A: **APK no-wine diproduksi; wine dilanjutkan manual nanti**. Skrip sudah benar strukturnya (tools native, pins, cache, retry) — lanjutan tinggal mengiterasi patch wine.
 
 ## Run CI terakhir (jujur)
-- Rev B: unit-test ✅ · build-hangover ✅ dengan Wine eksperimen non-fatal · build-apk ✅.
-- Run `51124823022` (`7d6e27d`) menghasilkan artifact `exestart-debug-apk-with-wine` karena aset Wine parsial terdeteksi; ini **bukan** bukti `.exe` bisa dijalankan. Arti mode ditentukan dari isi artifact native, bukan status job (INC-06).
+- Pola: unit-test ✅ · build-hangover ✅ (Wine eksperimen non-fatal) · build-apk ✅.
+- Sejak 2026-12-23 (lihat section atas): APK hanya `with-wine` bila tier `loader`; aset parsial dilabeli `partial-wine` dan **bukan** bukti `.exe` bisa jalan (INC-06/BH-23 ditutup).
 
 ## Langkah user berikutnya
 1. Download artifact `exestart-debug-apk-no-wine` dari run terbaru → sideload di HP arm64 Android 8+.
