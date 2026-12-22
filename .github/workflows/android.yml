@@ -111,6 +111,14 @@ jobs:
           echo "== wine-status =="; cat ~/.cache/exestart-hangover/wine-status/summary.jsonl 2>/dev/null || echo "(kosong)"
           # catatan: eksperimen wine gagal TIDAK menggagalkan job — APK no-wine tetap dibuat.
 
+      - name: Collect wine experiment logs
+        if: always()
+        run: |
+          mkdir -p ci-logs/wine-status
+          cp ~/.cache/exestart-hangover/wine-status/*.log ci-logs/wine-status/ 2>/dev/null || true
+          cp ~/.cache/exestart-hangover/wine-status/summary.jsonl ci-logs/wine-status/ 2>/dev/null || true
+          find ci-logs -type f | sort
+
       - name: Verify ARM ELF compatibility
         run: |
           bash tools/check-arm-compat.sh app/src/main/jniLibs/arm64-v8a | tee check-arm-compat.log
@@ -126,6 +134,7 @@ jobs:
           path: |
             hangover-build.log
             check-arm-compat.log
+            ci-logs/
           if-no-files-found: warn
 
       - name: Upload native libs

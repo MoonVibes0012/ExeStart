@@ -149,7 +149,10 @@ run_exp() { # run_exp <nama> <cmd...>  → 0 jika sukses; log ke <nama>.log
 }
 
 # ---- 3a. wine-tools host (dibutuhkan semua cross-build; cache terpisah) ----
-if [ ! -f "$CACHE/wine-tools/.done" ]; then
+# Marker juga mensyaratkan nls/locale.nls: wrc/wmc host memuat file ini saat
+# mengkompilasi .res (mis. dlls/aero.msstyles/aero.res) — tanpa itu cross build
+# mati instan dengan "Error: unable to load locale.nls".
+if [ ! -f "$CACHE/wine-tools/.done" ] || [ ! -f "$CACHE/wine-tools/nls/locale.nls" ]; then
   if run_exp "wine-tools-host" bash -c '
       cd "$0" && unset CC CXX AR RANLIB LD STRIP
       "$1/hangover/wine/configure" --prefix="$0" \
@@ -157,7 +160,8 @@ if [ ! -f "$CACHE/wine-tools/.done" ]; then
         --without-x --without-freetype --without-fontconfig \
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
-        --disable-tests && make -j"$(nproc)" __tooldeps__' \
+        --disable-tests && make -j"$(nproc)" __tooldeps__ && \
+        mkdir -p "$0/nls" && cp "$1/hangover/wine/nls/locale.nls" "$1/hangover/wine/nls/c_"*.nls "$0/nls/" 2>/dev/null || true' \
       "$CACHE/wine-tools" "$CACHE"; then
     touch "$CACHE/wine-tools/.done"
   else
@@ -172,7 +176,8 @@ if [ ! -f "$CACHE/wine-tools/.done" ]; then
             --without-x --without-freetype --without-fontconfig \
             --without-cups --without-dbus --without-pulse \
             --without-gstreamer --without-oss \
-            --disable-tests && make -j"$(nproc)" __tooldeps__' \
+            --disable-tests && make -j"$(nproc)" __tooldeps__ && \
+            mkdir -p "$0/nls" && cp "$2/hangover/wine/nls/locale.nls" "$2/hangover/wine/nls/c_"*.nls "$0/nls/" 2>/dev/null || true' \
           "$CACHE/wine-tools" "$EXESTART_LLVM_MINGW" "$CACHE"; then
         touch "$CACHE/wine-tools/.done"
       fi
@@ -243,7 +248,7 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
           --without-x --without-freetype --without-fontconfig \
           --without-cups --without-dbus --without-pulse \
           --without-gstreamer --without-oss --without-mingw \
-          --disable-tests && make -j"$(nproc)" && make install' \
+          --disable-tests && make -k -j"$(nproc)" && make install' \
       "$CACHE" "$TOOLCHAIN" "$ROOT"; then
       install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
     fi
@@ -266,7 +271,7 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
         --without-x --without-freetype --without-fontconfig \
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
-        --disable-tests && make -j"$(nproc)" && make install' \
+        --disable-tests && make -k -j"$(nproc)" && make install' \
     "$CACHE" "$TOOLCHAIN" "$ROOT"; then
     install_wine_dist && WINE_OK=1 && touch "$CACHE/wine-dist/.done"
   fi
