@@ -1,15 +1,21 @@
 /* posix_spawn/posix_spawnp shim untuk bionic < API 28 (Android 8/8.1).
  *
- * Latar: posix_spawn* masuk libc bionic di API 28. Wine (wineserver, msvcrt
- * _wspawn*) dan box64 wrapper memanggilnya; di API 26/27 header tidak
- * mendeklarasikan prototipe sama sekali (spawn.h ter-guard) -> error
- * "undeclared", bukan error link. Shim ini menyediakan implementasi
- * fork+exec yang setara untuk API 26/27, dan menjadi no-op di >= 28
- * (fungsi asli libc yang dipakai).
+ * Latar: posix_spawn* masuk libc bionic di API 28. Di API 26/27 fungsi tidak
+ * diekspor (header hanya typedef opaque) -> Wine (wineserver, msvcrt _wspawn*)
+ * gagal compile/link. Shim ini menyediakan implementasi fork+exec; tipe data
+ * tetap memakai typedef sistem dari <spawn.h> agar tidak terjadi
+ * "typedef redefinition with different types" terhadap header bionic.
+ *
+ * Dua backend penyimpanan (lihat posix_spawnp_shim.c):
+ *   - EXESTART_SHIM_HEAP_ABI (build Wine bionic): bionic mendeklarasikan
+ *     posix_spawn_*_t sebagai POINTER opaque -> objek dialokasikan heap.
+ *   - default (host test -DEXESTART_FORCE_SHIM): inline di variabel pemanggil,
+ *     mengikuti semantik glibc struct value.
  *
  * Pakai di build Wine:
- *   CFLAGS += -include compat/posix_spawn_shim.h
+ *   CFLAGS  += -include compat/posix_spawn_shim.h
  *   LDFLAGS += compat/posix_spawnp_shim.o
+ * (compile .o Wine ditambah -DEXESTART_SHIM_HEAP_ABI, lihat tools/build-hangover.sh)
  *
  * Lisensi: LGPL-2.1 (bagian dari ExeStart, konsisten dengan Wine).
  * Doc: docs/WINE_ANDROID8_MIGRATION.md §3.Opsi-A.
@@ -17,7 +23,6 @@
 #ifndef EXESTART_POSIX_SPAWN_SHIM_H
 #define EXESTART_POSIX_SPAWN_SHIM_H
 
-/* Aktivasi: paksa (host test) ATAU bionic < 28. Di luar itu: include sistem. */
 #if defined(EXESTART_FORCE_SHIM)
 #  define EXESTART_SHIM_ACTIVE 1
 #elif defined(__ANDROID__) && defined(__ANDROID_API__) && (__ANDROID_API__ < 28)
@@ -28,15 +33,10 @@
 
 #include <sys/types.h>
 #include <signal.h>
-#include <sched.h>
 #include <fcntl.h>
-#include <limits.h>
+#include <spawn.h> /* typedef sistem (opaque pointer di bionic <28) */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/* --- konstanta flag (nilai mengikuti glibc) --- */
+/* Konstanta flag yang mungkin belum ada di header bionic API26. */
 #ifndef POSIX_SPAWN_RESETIDS
 #define POSIX_SPAWN_RESETIDS      0x01
 #endif
@@ -62,30 +62,9 @@ extern "C" {
 #define POSIX_SPAWN_SETSID        0x80
 #endif
 
-/* --- tipe: file actions, slot tetap (tanpa malloc; kapasitas 16 aksi) --- */
-#define EXESTART_SPAWN_MAX_ACTIONS 16
-#define EXESTART_SPAWN_PATH_MAX 256
-
-typedef struct {
-    int __count;
-    struct {
-        short __kind;   /* 0=dup2 1=open 2=close */
-        int __fd1;
-        int __fd2;
-        int __flags;
-        unsigned int __mode;
-        char __path[EXESTART_SPAWN_PATH_MAX];
-    } __acts[EXESTART_SPAWN_MAX_ACTIONS];
-} posix_spawn_file_actions_t;
-
-typedef struct {
-    short flags;
-    pid_t __pgroup;
-    sigset_t __sigdefault;
-    sigset_t __sigmask;
-    int __schedpolicy;
-    struct sched_param __schedparam;
-} posix_spawnattr_t;
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 int posix_spawn_file_actions_init(posix_spawn_file_actions_t *a);
 int posix_spawn_file_actions_destroy(posix_spawn_file_actions_t *a);
@@ -122,7 +101,7 @@ int posix_spawnp(pid_t *pid, const char *file,
 }
 #endif
 
-#else  /* bukan mode shim: deklarasi asli bionic/glibc */
+#else /* bukan mode shim: deklarasi asli bionic/glibc */
 #if defined(__ANDROID__) && defined(__ANDROID_API__) && (__ANDROID_API__ >= 28)
 #include <spawn.h>
 #endif

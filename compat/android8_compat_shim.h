@@ -47,12 +47,44 @@
 #define CLOSE_RANGE_CLOEXEC (1U << 2)
 #endif
 
+#include <sys/uio.h>
+#include <sys/time.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 int exestart_memfd_create(const char *name, unsigned int flags);
 ssize_t exestart_getrandom(void *buf, size_t buflen, unsigned int flags);
 int exestart_close_range(unsigned int first, unsigned int last, int flags);
+
+/* wineserver/ptrace Linux helpers yang belum ada di bionic API26.
+ * Implementasi fallback di android8_compat_shim.c; nama publik dipakai
+ * langsung oleh Wine (tanpa macro rename). */
+int exestart_pipe2(int fds[2], int flags);
+int exestart_sched_getcpu(void);
+ssize_t exestart_process_vm_readv(pid_t pid, const struct iovec *local_iov,
+                                  unsigned long liovcnt, const struct iovec *remote_iov,
+                                  unsigned long riovcnt, unsigned long flags);
+ssize_t exestart_process_vm_writev(pid_t pid, const struct iovec *local_iov,
+                                   unsigned long liovcnt, const struct iovec *remote_iov,
+                                   unsigned long riovcnt, unsigned long flags);
+int exestart_futimes(const char *path, const struct timeval tv[2]);
+
+#ifndef pipe2
+#define pipe2 exestart_pipe2
+#endif
+#ifndef sched_getcpu
+#define sched_getcpu exestart_sched_getcpu
+#endif
+#ifndef process_vm_readv
+#define process_vm_readv exestart_process_vm_readv
+#endif
+#ifndef process_vm_writev
+#define process_vm_writev exestart_process_vm_writev
+#endif
+#ifndef futimes
+#define futimes exestart_futimes
+#endif
 #ifdef __cplusplus
 }
 #endif

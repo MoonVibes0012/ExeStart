@@ -11,6 +11,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
+#include <sys/uio.h>
 #include <unistd.h>
 
 #ifndef __NR_memfd_create
@@ -114,6 +116,65 @@ int exestart_close_range(unsigned int first, unsigned int last, int flags) {
         }
     }
     return 0;
+}
+
+int exestart_pipe2(int fds[2], int flags) {
+    if (!fds) { errno = EINVAL; return -1; }
+    if (pipe(fds) != 0) return -1;
+    if (flags & O_CLOEXEC) {
+        int f0 = fcntl(fds[0], F_GETFD);
+        int f1 = fcntl(fds[1], F_GETFD);
+        if (f0 >= 0) fcntl(fds[0], F_SETFD, f0 | FD_CLOEXEC);
+        if (f1 >= 0) fcntl(fds[1], F_SETFD, f1 | FD_CLOEXEC);
+    }
+    return 0;
+}
+
+#ifndef __NR_getcpu
+#  if defined(__aarch64__)
+#    define __NR_getcpu 168
+#  elif defined(__x86_64__)
+#    define __NR_getcpu 309
+#  endif
+#endif
+
+int exestart_sched_getcpu(void) {
+#ifdef __NR_getcpu
+    unsigned int cpu = 0;
+    if (syscall(__NR_getcpu, &cpu, NULL, NULL) == 0) return (int)cpu;
+#endif
+    return 0;
+}
+
+ssize_t exestart_process_vm_readv(pid_t pid, const struct iovec *local_iov,
+                                  unsigned long liovcnt, const struct iovec *remote_iov,
+                                  unsigned long riovcnt, unsigned long flags) {
+    (void)pid; (void)local_iov; (void)liovcnt;
+    (void)remote_iov; (void)riovcnt; (void)flags;
+    errno = ENOSYS;
+    return -1;
+}
+
+ssize_t exestart_process_vm_writev(pid_t pid, const struct iovec *local_iov,
+                                   unsigned long liovcnt, const struct iovec *remote_iov,
+                                   unsigned long riovcnt, unsigned long flags) {
+    (void)pid; (void)local_iov; (void)liovcnt;
+    (void)remote_iov; (void)riovcnt; (void)flags;
+    errno = ENOSYS;
+    return -1;
+}
+
+int exestart_futimes(const char *path, const struct timeval tv[2]) {
+    struct timespec ts[2];
+    struct timespec *p = NULL;
+    if (tv) {
+        ts[0].tv_sec  = tv[0].tv_sec;
+        ts[0].tv_nsec = tv[0].tv_usec * 1000L;
+        ts[1].tv_sec  = tv[1].tv_sec;
+        ts[1].tv_nsec = tv[1].tv_usec * 1000L;
+        p = ts;
+    }
+    return utimensat(AT_FDCWD, path, p, 0);
 }
 
 #endif /* EXESTART_A8_SHIM_ACTIVE */
