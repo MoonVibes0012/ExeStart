@@ -245,19 +245,19 @@ wine_dist_ready() { # parsial: ada file runtime nyata (bukan sekadar direktori k
     || [ -n "$(find "$DIST_ARM/lib/wine" -name '*.so' -print -quit 2>/dev/null)" ]
 }
 
-# BH-29: biner host-tools (mis. wine-build/tools/wine/wine, shell script/ELF host)
-# TIDAK boleh dihitung sebagai loader Android. Harap ELF AArch64 eksekutif.
+# BH-29/30: biner host-tools / PE (MZ) tidak boleh dihitung sebagai loader Android.
+# Wajib ELF magic 0x7FELF + Machine AArch64 + executable (bukan PE 'MZ' aarch64).
 is_aarch64_elf() {
-  local f="$1"
-  [ -f "$f" ] || return 1
-  [ -x "$f" ] || return 1
-  if command -v file >/dev/null 2>&1; then
-    file -b "$f" 2>/dev/null | grep -qi "aarch64" && return 0
-  fi
+  local f="$1" magic
+  [ -f "$f" ] && [ -x "$f" ] || return 1
+  magic=$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')
+  [ "$magic" = "7f454c46" ] || return 1
   if command -v llvm-readelf >/dev/null 2>&1; then
     llvm-readelf -h "$f" 2>/dev/null | grep -q "Machine:.*AArch64" && return 0
   elif command -v readelf >/dev/null 2>&1; then
     readelf -h "$f" 2>/dev/null | grep -q "Machine:.*AArch64" && return 0
+  else
+    file -b "$f" 2>/dev/null | grep -qi "ELF.*aarch64" && return 0
   fi
   return 1
 }
