@@ -244,6 +244,21 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     if !ld_val.is_empty() {
         if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) { env_strings.push(s); }
     }
+    // Wiring runtime Wine (BH-22): tunjuk wineserver berdampingan dengan loader + direktori
+    // DLL relatif loader; hanya bila belum di-set oleh pemanggil. Tidak mengganti WINEPREFIX.
+    if let Some(ref wd) = wine_dir {
+        let ws = std::path::Path::new(wd).join("libwineserver.so");
+        if ws.exists() && std::env::var_os("WINESERVER").is_none() {
+            if let Ok(s) = CString::new(format!("WINESERVER={}", ws.to_string_lossy())) {
+                env_strings.push(s);
+            }
+        }
+        if std::env::var_os("WINEDLLPATH").is_none() {
+            if let Ok(s) = CString::new(format!("WINEDLLPATH={wd}")) {
+                env_strings.push(s);
+            }
+        }
+    }
     let mut envp: Vec<*const c_char> = env_strings.iter().map(|s| s.as_ptr()).collect();
     envp.push(std::ptr::null());
 
