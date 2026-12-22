@@ -316,8 +316,15 @@ install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a da
 WINE_OK=0
 TARGET_API="${EXESTART_TARGET_API:-26}"
 
+# BH-31: .done peningkatan false-positive era lama tidak boleh mematikan rebuild.
+# Hanya simpan .done bila tier loader benar-benar ada; sisanya dibersihkan.
+if [ -f "$CACHE/wine-dist/.done" ] && [ "$(wine_tier)" != loader ]; then
+  rm -f "$CACHE/wine-dist/.done"
+  echo "  BH-31: stale wine-dist/.done dihapus (tier=$(wine_tier), bukan loader)"
+fi
+
 # ---- 3c. EXP API 26 + shim Android 8 (prioritas utama saat TARGET_API=26) ----
-if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
+if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ]; then
   # Selalu rebuild objek shim saat source berubah (cache lama tanpa fungsi baru).
   if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -c \
       "$ROOT/compat/posix_spawnp_shim.c" \
@@ -378,7 +385,7 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
 fi
 
 # ---- 3d. EXP API 28: pembanding jika API 26 shim gagal ----
-if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
+if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ "$(wine_tier)" != loader ]; then
   if run_exp "wine-api28" bash -c '
       cd "$0/.." && rm -rf "$0/wine-build" && mkdir -p "$0/wine-build" && cd "$0/wine-build"
       export PATH="$1/bin:$PATH"
@@ -426,6 +433,27 @@ if [ -d "$CACHE/wine-build" ]; then
     | sed -E "s/^[^:]+:[0-9]+:[0-9]+: //" | sort | uniq -c | sort -rn | head -40 \
     > "$WINE_STATUS/wine-loader-errors.txt" 2>/dev/null || true
 fi
+
+# BH-31: bukti format loader — ELF Type, interpreter, dan NEEDED libs.
+# Membedakan bionic Android (NEEDED libc.so / /system/bin/linker64) dari
+# PE/MZ atau ELF host lain yang lolos cek Machine saja.
+{
+  re="$(command -v llvm-readelf || command -v readelf || true)"
+  for f in "$CACHE/wine-build/loader/wine" "$CACHE/wine-build/loader/wine64" \
+           "$CACHE/wine-build/server/wineserver" \
+           "$DIST_ARM/bin/wine" "$DIST_ARM/bin/wine64"; do
+    [ -f "$f" ] || continue
+    echo "== $f =="
+    if [ -n "$re" ]; then
+      "$re" -h "$f" 2>&1 | grep -E "Class:|Type:|Machine:" || true
+      "$re" -l "$f" 2>&1 | grep -A1 INTERP | head -4 || true
+      "$re" -d "$f" 2>&1 | grep NEEDED | head -15 || true
+    elif command -v file >/dev/null 2>&1; then
+      file -b "$f" 2>/dev/null || true
+    fi
+    echo
+  done
+} > "$WINE_STATUS/wine-loader-elf.txt" 2>&1 || true
 
 # Inventaris komponen esensial (BH-29): loader/server diverifikasi ELF AArch64
 # di path resmi (bukan basename apa pun di pohon build/tools); DLL/PE boleh basename.
