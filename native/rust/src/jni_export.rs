@@ -347,9 +347,9 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_stopActive(
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        let _ = terminate_pid_group(pid, libc::SIGKILL);
+        let killed = terminate_pid_group(pid, libc::SIGKILL);
         ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
-        if rc == 0 { 0 } else { -1 }
+        if killed == 0 || rc == 0 { 0 } else { -1 }
     }))
     .unwrap_or(-1)
 }
