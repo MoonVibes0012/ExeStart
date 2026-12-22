@@ -185,8 +185,10 @@ kriteria keluar eksplisit — jangan menggabung opsi dalam 1 iterasi CI.
 | Wine exp iter 3 (shim typedef + stub compat) | ✅ dieksekusi ❌ hasil | `38678e7` / run 51102690740 | heap-ABI `posix_spawn*`; stub `pipe2/sched_getcpu/process_vm_*/futimes`; sisa kelas error: PE ffmpeg/jxr `sys/cdefs.h`, simbol `wineserver`, signature `futimes(fd,tv)` |
 | Wine exp iter 4 (rebuild shim + `LDEXECFLAGS` + `futimens`) | ✅ dieksekusi ❌ hasil | `6aecef5` / run 51109312390 | shim object selalu rebuild; objek compat masuk `wineserver` via `LDEXECFLAGS`; `futimes` memakai `futimens(fd,...)`; deteksi awal masih mengasumsikan `bin/wine64` |
 | Wine exp iter 5 (diagnostik dist + layout terbuka) | ⚠️ di-cancel | `b769406` / run 51114232359 | mencoba mempertahankan dir ffmpeg/jxr + sysroot PE; build terlalu lama pada runner 180 menit; install log dan daftar file dist ditambahkan untuk iter berikut |
-| Wine exp iter 6 (layout `arm64-v8a` exec_prefix) | ⏳ berjalan | `69cd47f` / run 51119019778 | `configure.ac` Android memakai `${prefix}/arm64-v8a`; ready detection + packaging kini meninjau `wine-dist/arm64-v8a/{bin,lib/wine}`; ffmpeg/jxr opsional kembali disuppresi cepat |
-| libwine64.so / assets wine di APK | ❌ belum | — | sampai distribusi Wine valid terdeteksi oleh `wine_dist_ready()` dan dipakai workflow `with-wine` |
+| Wine exp iter 6 (layout `arm64-v8a` exec_prefix) | ✅ dieksekusi ❌ dist kosong | `69cd47f` / run 51119019778 | `configure.ac` Android memakai `${prefix}/arm64-v8a`; `make install` tanpa `-k` berhenti pada error ffmpeg/jxr → `wine-dist` 0 file |
+| Wine exp iter 7 (`make -k install` + dir output) | ✅ dist parsial / `with-wine` | `7d6e27d` / run 51124823022 | 1.855 file terinstall; 24 Unix `.so` (termasuk `ntdll.so`) + 254 arsip `.a` PE; APK artifact `exestart-debug-apk-with-wine` (23,9 MB); belum ada loader `bin/wine` dan DLL PE runtime |
+| Wine exp iter 8 (paket runtime saja) | ⏳ berjalan | `8022565` / run 51129539336 | `install_wine_dist()` hanya menyalin `.so`/`.dll`/`.exe`; arsip `.a` dan header tidak lagi masuk APK |
+| assets Wine parsial di APK | 🟡 parsial | run 51124823022 | `assets/wine/aarch64-unix/*.so` terkemas; target berikutnya: loader/wineserver + DLL PE lengkap |
 
 ## 5. Perintah build Wine (referensi — pin, env, error & solusi)
 

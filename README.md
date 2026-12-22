@@ -16,10 +16,10 @@ Run Windows PE executables on Android **without a virtual machine, proot contain
 | Android UI (`com.onisonge.exestart`) | Stable debug build | Kotlin DSL, `minSdk 26`, `targetSdk 35`, arm64-v8a |
 | Rust JNI core (`libexestart_jni.so`) | Verified | PE validator, log parser, process control, gamepad state; `cargo test --all-targets` and `clippy -D warnings` clean in CI |
 | Box64 runtime (`libbox64.so`) | Packaged in debug APK | Pinned `v0.3.8`, built against NDK r27c for bionic API 26 |
-| Wine / Hangover bionic runtime | Experimental, non-fatal in CI | Iterated through GitHub Actions; the debug APK falls back to `no-wine` mode until a valid Wine distribution is staged |
+| Wine / Hangover bionic runtime | Partial CI build (iter 7+) | `make -k install` populates `wine-dist/arm64-v8a/lib/wine`; 24 Unix shared libraries including `ntdll.so` are packaged under `assets/wine/aarch64-unix/`. A Wine loader executable and the complete PE runtime remain follow-up work; incomplete Wine experiments stay non-fatal |
 | GitHub Actions | Green | Unit tests, native build, APK assembly; failures in Wine experiments never block the Box64 APK |
 
-Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable, ~11–12 MB today) or `exestart-debug-apk-with-wine` when a valid Wine runtime is detected. Build logs and Wine experiment diagnostics are published as `hangover-build-log`.
+Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable Box64 path) or `exestart-debug-apk-with-wine` when the Wine asset tree is detected. Build logs, per-experiment Wine logs, and the installed-file listing are published as `hangover-build-log`.
 
 ## User-facing features
 
@@ -42,7 +42,7 @@ Rust JNI: libexestart_jni.so  ── PE validator · log parser · state machine
         ▼
 Native launcher / runtime bridge
         ├── Active path: libbox64.so (x86_64 → ARM64 dynamic-recompilation)
-        └── Experimental path: Wine/Hangover bionic build + emulator DLL
+        └── Experimental path: Wine/Hangover bionic shared libraries + emulator DLL (partial)
 ```
 
 The application keeps the Android bionic libc rather than bundling a GNU/Linux distribution. Native binaries must be `aarch64` ELF objects; `tools/check-arm-compat.sh` verifies every packaged `.so`. Detailed rationale is documented in [`docs/DESIGN.md`](docs/DESIGN.md).
