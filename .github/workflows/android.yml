@@ -70,12 +70,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: "Cache apt .deb archives (hindari unduh ulang tiap run)"
+        uses: actions/cache@v4
+        with:
+          path: .cache/apt-debs
+          key: apt-debs-${{ runner.os }}-${{ hashFiles('.github/workflows/android.yml') }}
+          restore-keys: apt-debs-${{ runner.os }}-
+
       - name: Install build dependencies
         run: |
+          mkdir -p .cache/apt-debs
+          # Pakai kembali .deb yang sudah diunduh dari cache sebelum apt-get install.
+          if compgen -G ".cache/apt-debs/*.deb" > /dev/null; then
+            sudo cp -n .cache/apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+            sudo chmod 644 /var/cache/apt/archives/*.deb 2>/dev/null || true
+          fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mingw-w64 meson ninja-build autoconf automake libtool \
             bison flex gettext pkg-config cmake ninja-build git zip unzip file
+          # Simpan arsip .deb hasil unduhan untuk cache run berikutnya.
+          sudo cp /var/cache/apt/archives/*.deb .cache/apt-debs/ 2>/dev/null || true
 
       - name: Set up NDK (retry — BH-19 Premature EOF)
         run: |

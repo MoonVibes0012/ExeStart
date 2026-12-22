@@ -19,3 +19,4 @@ tools/.cache/
 app/.cxx/
 .cxx/
 native/rust/target/
+.cache/
