@@ -83,9 +83,10 @@ pub fn parse(data: &[u8]) -> Result<PeInfo, PeError> {
         return Err(PeError::TruncatedCoff);
     }
     let machine = u16::from_le_bytes([data[off + 4], data[off + 5]]);
-    // COFF header: offset pe+4, 20 byte → Characteristics di pe+4+18
-    let characteristics = if off + 22 <= data.len() {
-        u16::from_le_bytes([data[off + 18], data[off + 19]])
+    // COFF header mulai di pe+4; Characteristics di COFF offset 18 → absolut pe+22
+    // (pe+18 adalah sisa NumberOfSymbols — membaca di sana membuat flag DLL tak pernah terdeteksi).
+    let characteristics = if off + 24 <= data.len() {
+        u16::from_le_bytes([data[off + 22], data[off + 23]])
     } else {
         0
     };
@@ -181,7 +182,7 @@ mod tests {
         let off = lf as usize;
         b[off] = b'P'; b[off + 1] = b'E'; b[off + 2] = 0; b[off + 3] = 0;
         b[off + 4..off + 6].copy_from_slice(&machine.to_le_bytes());
-        b[off + 18..off + 20].copy_from_slice(&characteristics.to_le_bytes());
+        b[off + 22..off + 24].copy_from_slice(&characteristics.to_le_bytes());
         let opt = off + 24;
         let magic: u16 = if machine == 0x014C { 0x10B } else { 0x20B };
         b[opt..opt + 2].copy_from_slice(&magic.to_le_bytes());

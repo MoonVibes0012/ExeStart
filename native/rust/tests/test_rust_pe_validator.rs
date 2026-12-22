@@ -11,7 +11,7 @@ fn build_pe(machine: u16, subsystem: u16, chars: u16, clr: u32, extra: &[u8]) ->
     let off = lf as usize;
     b[off..off + 4].copy_from_slice(b"PE\0\0");
     b[off + 4..off + 6].copy_from_slice(&machine.to_le_bytes());
-    b[off + 18..off + 20].copy_from_slice(&chars.to_le_bytes());
+    b[off + 22..off + 24].copy_from_slice(&chars.to_le_bytes());
     let opt = off + 24;
     let magic: u16 = if machine == 0x014C { 0x10B } else { 0x20B };
     b[opt..opt + 2].copy_from_slice(&magic.to_le_bytes());

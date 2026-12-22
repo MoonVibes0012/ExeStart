@@ -28,7 +28,7 @@ def build_pe(machine=0x8664, subsystem=3, characteristics=0, clr_va=0,
     if magic_pe:
         b[off:off + 4] = b"PE\x00\x00"
         b[off + 4:off + 6] = struct.pack("<H", machine)
-        b[off + 18:off + 20] = struct.pack("<H", characteristics)
+        b[off + 22:off + 24] = struct.pack("<H", characteristics)
         opt = off + 24
         magic = 0x10B if machine == 0x014C else 0x20B
         b[opt:opt + 2] = struct.pack("<H", magic)
@@ -119,7 +119,7 @@ def main():
     check("CLR VA != 0 → hasCLR", clr != 0)
 
     pe_dll = build_pe(characteristics=0x2000)
-    chars = struct.unpack("<H", pe_dll[0x40 + 18:0x40 + 20])[0]
+    chars = struct.unpack("<H", pe_dll[0x40 + 22:0x40 + 24])[0]
     check("Characteristics 0x2000 → isDLL", chars & 0x2000 != 0)
 
     pe_ac = build_pe(extra=b"bin\x00EasyAntiCheat_x64.dll\x00")

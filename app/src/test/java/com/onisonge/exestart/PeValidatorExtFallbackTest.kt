@@ -14,7 +14,7 @@ class PeValidatorExtFallbackTest {
         b[lf] = 'P'.code.toByte(); b[lf + 1] = 'E'.code.toByte()
         var o = lf + 4
         b[o] = (machine and 0xFF).toByte(); b[o + 1] = ((machine shr 8) and 0xFF).toByte()
-        o = lf + 20
+        o = lf + 22
         b[o] = (chars and 0xFF).toByte(); b[o + 1] = ((chars shr 8) and 0xFF).toByte()
         val opt = lf + 24
         val magic = if (machine == 0x014C) 0x10B else 0x20B

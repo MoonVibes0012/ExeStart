@@ -126,7 +126,8 @@ object PeValidatorExt {
             data[lf + 2] != 0.toByte() || data[lf + 3] != 0.toByte()
         ) return null
         val machine = le16(data, lf + 4)
-        val characteristics = le16(data, lf + 20)
+        // Characteristics COFF = pe+4+18 = lf+22 (lf+20 = SizeOfOptionalHeader, salah)
+        val characteristics = if (lf + 24 <= data.size) le16(data, lf + 22) else 0
         val opt = lf + 24
         val magic = le16(data, opt)
         val subsystem = if (opt + 70 <= data.size) le16(data, opt + 68) else 0
