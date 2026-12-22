@@ -210,7 +210,7 @@ wine_dist_ready() { # ada loader biner, atau pohon DLL khas instalasi Wine (layo
     || [ -n "$(find "$CACHE/wine-dist" \( -name 'ntdll.so' -o -name 'ntdll.a' \) -print -quit 2>/dev/null)" ]
 }
 
-install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (layout Android arm64-v8a maupun generic)
+install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a dan header tidak dikemas ke APK
   if [ -f "$DIST_ARM/bin/wine64" ]; then
     cp "$DIST_ARM/bin/wine64" "$JNILIBS/libwine64.so"
   elif [ -f "$DIST_ARM/bin/wine" ]; then
@@ -220,12 +220,14 @@ install_wine_dist() { # salin hasil build sukses ke jniLibs/assets (layout Andro
   elif [ -f "$CACHE/wine-dist/bin/wine" ]; then
     cp "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
   fi
-  mkdir -p "$ASSETS"
-  for _d in "$DIST_ARM/lib/wine" "$CACHE/wine-dist/lib/wine"; do
-    [ -d "$_d" ] && cp -a "$_d/." "$ASSETS/"
+  local _src
+  for _src in "$DIST_ARM/lib/wine" "$CACHE/wine-dist/lib/wine"; do
+    [ -d "$_src" ] || continue
+    mkdir -p "$ASSETS/aarch64-unix"
+    find "$_src/aarch64-unix" -type f -name '*.so' -exec cp -a {} "$ASSETS/aarch64-unix/" \; 2>/dev/null || true
+    mkdir -p "$ASSETS/aarch64-windows"
+    find "$_src/aarch64-windows" -type f \( -name '*.dll' -o -name '*.exe' \) -exec cp -a {} "$ASSETS/aarch64-windows/" \; 2>/dev/null || true
   done
-  cp -r "$DIST_ARM/lib"/* "$ASSETS/" 2>/dev/null || true
-  cp -r "$CACHE/wine-dist/lib"/* "$ASSETS/" 2>/dev/null || true
 }
 
 WINE_OK=0
