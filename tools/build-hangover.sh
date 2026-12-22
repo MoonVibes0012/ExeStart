@@ -240,36 +240,49 @@ fi
 # (configure.ac aarch64) → loader & DLL berada di wine-dist/arm64-v8a/...
 DIST_ARM="$CACHE/wine-dist/arm64-v8a"
 
-wine_dist_ready() { # ada loader biner, atau pohon DLL khas instalasi Wine (layout Android maupun generic)
-  [ -f "$DIST_ARM/bin/wine64" ] || [ -f "$DIST_ARM/bin/wine" ] \
-    || [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ] \
-    || [ -d "$DIST_ARM/lib/wine" ] || [ -d "$CACHE/wine-dist/lib/wine" ] \
-    || [ -n "$(find "$CACHE/wine-dist" \( -name 'ntdll.so' -o -name 'ntdll.a' \) -print -quit 2>/dev/null)" ]
+wine_dist_ready() { # parsial: ada file runtime nyata (bukan sekadar direktori kosong/arsip statis tanpa file)
+  [ -n "$(find "$CACHE/wine-dist" \( -name 'ntdll.so' -o -name 'ntdll.a' \) -print -quit 2>/dev/null)" ] \
+    || [ -n "$(find "$DIST_ARM/lib/wine" -name '*.so' -print -quit 2>/dev/null)" ]
 }
 
-# Iter 10: klasifikasi jujur — `loader` = bisa dieksekusi; `partial` = pustaka Unix
-# parsial tanpa loader/wineserver (BUKAN bukti .exe jalan); `none` = tidak ada runtime.
-wine_tier() {
-  if [ -f "$DIST_ARM/bin/wine64" ] || [ -f "$DIST_ARM/bin/wine" ] \
-    || [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ] \
-    || [ -f "$CACHE/wine-build/loader/wine" ] || [ -f "$CACHE/wine-build/loader/wine64" ] \
-    || [ -f "$CACHE/wine-build/server/wineserver" ]; then
-    echo loader
-  elif wine_dist_ready; then
-    echo partial
-  else
-    echo none
+# BH-29: biner host-tools (mis. wine-build/tools/wine/wine, shell script/ELF host)
+# TIDAK boleh dihitung sebagai loader Android. Harap ELF AArch64 eksekutif.
+is_aarch64_elf() {
+  local f="$1"
+  [ -f "$f" ] || return 1
+  [ -x "$f" ] || return 1
+  if command -v file >/dev/null 2>&1; then
+    file -b "$f" 2>/dev/null | grep -qi "aarch64" && return 0
   fi
+  if command -v llvm-readelf >/dev/null 2>&1; then
+    llvm-readelf -h "$f" 2>/dev/null | grep -q "Machine:.*AArch64" && return 0
+  elif command -v readelf >/dev/null 2>&1; then
+    readelf -h "$f" 2>/dev/null | grep -q "Machine:.*AArch64" && return 0
+  fi
+  return 1
+}
+
+# Iter 10: klasifikasi jujur — `loader` = ELF AArch64 loader/wineserver;
+# `partial` = pustaka Unix parsial tanpa loader; `none` = tidak ada runtime.
+wine_tier() {
+  local f
+  for f in "$DIST_ARM/bin/wine64" "$DIST_ARM/bin/wine" \
+           "$CACHE/wine-dist/bin/wine64" "$CACHE/wine-dist/bin/wine" \
+           "$CACHE/wine-build/loader/wine" "$CACHE/wine-build/loader/wine64"; do
+    if is_aarch64_elf "$f"; then echo loader; return 0; fi
+  done
+  if is_aarch64_elf "$CACHE/wine-build/server/wineserver"; then echo loader; return 0; fi
+  if wine_dist_ready; then echo partial; else echo none; fi
 }
 
 install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a dan header tidak dikemas ke APK
-  if [ -f "$DIST_ARM/bin/wine64" ]; then
+  if is_aarch64_elf "$DIST_ARM/bin/wine64"; then
     cp "$DIST_ARM/bin/wine64" "$JNILIBS/libwine64.so"
-  elif [ -f "$DIST_ARM/bin/wine" ]; then
+  elif is_aarch64_elf "$DIST_ARM/bin/wine"; then
     cp "$DIST_ARM/bin/wine" "$JNILIBS/libwine64.so"
-  elif [ -f "$CACHE/wine-dist/bin/wine64" ]; then
+  elif is_aarch64_elf "$CACHE/wine-dist/bin/wine64"; then
     cp "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
-  elif [ -f "$CACHE/wine-dist/bin/wine" ]; then
+  elif is_aarch64_elf "$CACHE/wine-dist/bin/wine"; then
     cp "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
   fi
   local _src
@@ -280,11 +293,11 @@ install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a da
     mkdir -p "$ASSETS/aarch64-windows"
     find "$_src/aarch64-windows" -type f \( -name '*.dll' -o -name '*.exe' \) -exec cp -a {} "$ASSETS/aarch64-windows/" \; 2>/dev/null || true
   done
-  # Fallback Android tidak memasang loader/wineserver ke prefix; salin dari build tree bila ada.
-  if [ ! -f "$JNILIBS/libwine64.so" ] && [ -f "$CACHE/wine-build/loader/wine" ]; then
+  # Fallback: hanya salin ELF AArch64 (BH-29) — host-tools/wineserver script dibuang.
+  if [ ! -f "$JNILIBS/libwine64.so" ] && is_aarch64_elf "$CACHE/wine-build/loader/wine"; then
     cp "$CACHE/wine-build/loader/wine" "$JNILIBS/libwine64.so"
   fi
-  if [ -f "$CACHE/wine-build/server/wineserver" ]; then
+  if is_aarch64_elf "$CACHE/wine-build/server/wineserver"; then
     cp "$CACHE/wine-build/server/wineserver" "$JNILIBS/libwineserver.so"
   fi
   # PE runtime binaries ter-link di build tree (bukan arsip statis .a); relatif path
@@ -406,7 +419,7 @@ fi
 # merekam errornya. Non-fatal: kegagalan tidak menggagalkan box64/APK.
 if [ -d "$CACHE/wine-build" ]; then
   ( cd "$CACHE/wine-build" && \
-    make -j"$(nproc)" loader/wine64 loader/wine server/wineserver ) \
+    make -j"$(nproc)" loader/wine server/wineserver ) \
     > "$WINE_STATUS/wine-loader.log" 2>&1 || true
   grep -E "error:|undefined reference|cannot find|No rule to make" \
     "$WINE_STATUS/wine-loader.log" 2>/dev/null \
@@ -414,15 +427,24 @@ if [ -d "$CACHE/wine-build" ]; then
     > "$WINE_STATUS/wine-loader-errors.txt" 2>/dev/null || true
 fi
 
-# Inventaris komponen esensial: ada di build tree atau dist? (MISSING = blocker berikutnya)
+# Inventaris komponen esensial (BH-29): loader/server diverifikasi ELF AArch64
+# di path resmi (bukan basename apa pun di pohon build/tools); DLL/PE boleh basename.
 {
   echo "== essential wine components (iter 10 gap report) =="
-  for n in loader/wine loader/wine64 server/wineserver \
-           ntdll.so ntdll.dll kernel32.dll user32.dll gdi32.dll win32u.dll \
-           wineboot.exe wineconsole.exe wineserver wine64; do
-    bn="$(basename "$n")"
+  for f in "$DIST_ARM/bin/wine64" "$DIST_ARM/bin/wine" \
+           "$CACHE/wine-dist/bin/wine64" "$CACHE/wine-dist/bin/wine" \
+           "$CACHE/wine-build/loader/wine" "$CACHE/wine-build/loader/wine64"; do
+    if is_aarch64_elf "$f"; then echo "loader $(basename "$f") : $f"; fi
+  done
+  ws=""
+  for f in "$CACHE/wine-build/server/wineserver" "$DIST_ARM/server/wineserver"; do
+    if is_aarch64_elf "$f"; then ws="$f"; break; fi
+  done
+  echo "wineserver : ${ws:-MISSING (ELF AArch64)}"
+  for bn in ntdll.so ntdll.dll kernel32.dll user32.dll gdi32.dll win32u.dll \
+            wineboot.exe wineconsole.exe; do
     hit="$(find "$CACHE/wine-build" "$CACHE/wine-dist" -type f -name "$bn" 2>/dev/null | head -1)"
-    echo "$n : ${hit:-MISSING}"
+    echo "$bn : ${hit:-MISSING}"
   done
   echo "tier=$(wine_tier)"
 } > "$WINE_STATUS/wine-pe-gap.txt" 2>&1 || true
