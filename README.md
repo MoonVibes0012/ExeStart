@@ -1,82 +1,150 @@
 # ExeStart
 
 [![Build APK](https://github.com/MoonVibes0012/ExeStart/actions/workflows/android.yml/badge.svg)](https://github.com/MoonVibes0012/ExeStart/actions/workflows/android.yml)
-![platform](https://img.shields.io/badge/platform-Android%208%2B%20%28arm64%29-4ba3a3)
-![status](https://img.shields.io/badge/status-rev%20B--debug-4ba3a3)
-![license](https://img.shields.io/badge/license-MIT%20%2B%20LGPL--2.1--2.1-8a93a4)
+![platform](https://img.shields.io/badge/platform-Android%208.0%2B%20arm64-v8a-4ba3a3)
+![minSdk](https://img.shields.io/badge/minSdk-26-blue)
+![status](https://img.shields.io/badge/status-debug%200.2.0%20rev%20B-orange)
+![native runtime](https://img.shields.io/badge/native-Box64%20packaged%20%C2%B7%20Wine%20experimental-purple)
+![license](https://img.shields.io/badge/license-MIT%20%2B%20LGPL--2.1-8a93a4)
 
-Run Windows `.exe` files on Android — **no VM, no proot container, no QEMU emulator, no root.**
+Run Windows PE executables on Android **without a virtual machine, proot container, chroot, or root access**. The application shell, PE diagnostics, and Android packaging are production-grade debug builds; the native Windows runtime (Box64 today; Wine/Hangover on the experimental track) is assembled in CI from pinned upstream sources.
 
-## Status
+## Current status
 
-**rev B (2026-12-21) — in progress.** Debug builds are produced by GitHub Actions (no laptop needed). The rev B APK ships the UI shell + **Rust JNI cdylib** + **virtual controller overlay**; the Wine runtime (Hangover bionic + Box64) is built separately by CI and bundled when its build succeeds — otherwise the APK falls back to no-wine mode and fails gracefully (toast `exit 127`) at Start.
+| Component | State | Notes |
+|---|---|---|
+| Android UI (`com.onisonge.exestart`) | Stable debug build | Kotlin DSL, `minSdk 26`, `targetSdk 35`, arm64-v8a |
+| Rust JNI core (`libexestart_jni.so`) | Verified | PE validator, log parser, process control, gamepad state; `cargo test --all-targets` and `clippy -D warnings` clean in CI |
+| Box64 runtime (`libbox64.so`) | Packaged in debug APK | Pinned `v0.3.8`, built against NDK r27c for bionic API 26 |
+| Wine / Hangover bionic runtime | Experimental, non-fatal in CI | Iterated through GitHub Actions; the debug APK falls back to `no-wine` mode until a valid Wine distribution is staged |
+| GitHub Actions | Green | Unit tests, native build, APK assembly; failures in Wine experiments never block the Box64 APK |
 
-## Features (rev B)
+Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable, ~11–12 MB today) or `exestart-debug-apk-with-wine` when a valid Wine runtime is detected. Build logs and Wine experiment diagnostics are published as `hangover-build-log`.
 
-- **Home / file list** — import `.exe` via the system file picker (SAF, no storage permission)
-- **PE validator** — architecture detection (PE32 / PE32+) at import; unsupported archs are rejected with `PE invalid · arch unsupported`
-- **Config / Launch** — per-file arguments, default Wine prefix, display mode
-- **Running / Log** — live stdout/stderr streaming from `fork/execve wine64` via pipes, autoscroll, copy/clear log
-- **Error surfaces** — toast for recoverable failures, modal for fatal ones, both with exit codes
-- **Virtual controller (rev B)** — on-screen Xbox/PS/Switch/Generic overlay, layout editor, presets, opacity/scale/haptics; mapping contract frozen for Wine XInput (rev C) — see `docs/VIRTUAL_CONTROLLER.md`
-- **Rust JNI (rev B)** — PE validator (extended: DLL/.NET/anti-cheat/GUI detect + warnings), log parser, state machine, gamepad queue; see `docs/RUST_MIGRATION_BENCH.md`
-- **Settings** — prefix root, runtime info (Wine 10.x bionic · Box64 0.3.8), appearance
+## User-facing features
+
+- **PE import through the system picker** — Storage Access Framework; no broad storage permission required.
+- **PE validation on import** — PE32 / PE32+ architecture detection, DLL/.NET and GUI heuristic warnings, rejection of unsupported formats with a clear error message.
+- **Launch configuration** — per-file command-line arguments, prefix root, display mode, and runtime diagnostics.
+- **Live run log** — stdout/stderr streaming from the native process with autoscroll, copy, and clear controls.
+- **Graceful error handling** — toasts for recoverable failures, a modal for fatal failures, and explicit exit codes; the app does not crash when a runtime is missing.
+- **Virtual controller overlay** — Xbox / PlayStation / Switch / generic layout, editable positions, presets, opacity, scale, and haptics; see [`docs/VIRTUAL_CONTROLLER.md`](docs/VIRTUAL_CONTROLLER.md).
+- **Native process control** — start, active-process lookup, and stop (including `SIGKILL` fallback) exposed through the Rust JNI layer.
 
 ## Architecture
 
-ExeStart bundles Wine built natively against Android's bionic libc (the Hangover approach), paired with Box64 for x86_64 → ARM64 instruction translation. No Linux distro underneath, no chroot — the whole stack lives inside one APK process.
-
 ```
-UI (Kotlin)  →  JNI (C)  →  fork/execve wine64  →  Box64 DynaRec  →  guest .exe
+Kotlin UI (com.onisonge.exestart)
+        │
+        ▼
+Rust JNI: libexestart_jni.so  ── PE validator · log parser · state machine · gamepad queue
+        │
+        ▼
+Native launcher / runtime bridge
+        ├── Active path: libbox64.so (x86_64 → ARM64 dynamic-recompilation)
+        └── Experimental path: Wine/Hangover bionic build + emulator DLL
 ```
 
-Details and design rationale: [docs/DESIGN.md](docs/DESIGN.md).
+The application keeps the Android bionic libc rather than bundling a GNU/Linux distribution. Native binaries must be `aarch64` ELF objects; `tools/check-arm-compat.sh` verifies every packaged `.so`. Detailed rationale is documented in [`docs/DESIGN.md`](docs/DESIGN.md).
 
-## Building
+## Build with GitHub Actions (recommended)
 
-### Build via GitHub Actions (recommended — no laptop needed)
+1. Open **Actions → android → Run workflow**, or push to `main`.
+2. The workflow runs three jobs:
+   - **Unit tests (JVM + Rust + PE)** — Kotlin/Rust/PE compatibility tests and clippy.
+   - **Hangover Wine (eksperimen) + Box64 (arm64-v8a)** — pinned Box64 build plus non-fatal Wine experiments; cached under `~/.cache/exestart-hangover`.
+   - **APK debug** — downloads native artifacts, stages them under `app/src/main/`, runs Gradle `assembleDebug`, and verifies the APK.
+3. Download the APK artifact from the completed run.
 
-Go to **Actions → android → Run workflow**. The workflow runs unit tests, attempts the Hangover/Box64 native build (cached, pinned commits), then produces `app-debug.apk` — with the Wine runtime if the native build succeeded, without it otherwise. Artifacts: `exestart-debug-apk-with-wine` (~140 MB) or `exestart-debug-apk-no-wine` (~12 MB). Full guide: [BUILD_GITHUB.md](BUILD_GITHUB.md).
+Upstream revisions are pinned in `tools/build-hangover.sh`: Box64, Hangover superproject, and the Wine branch are checked out at exact commits; floating branches are not used.
 
-### Build locally
+### Local build
 
-Requires JDK 17, Android SDK 35, NDK r27+:
+Prerequisites: JDK 17, Android SDK with Build Tools 35, NDK `r27c` (`27.2.12479018`), Rust stable with the `aarch64-linux-android` target, and `cmake`/`ninja` for native builds.
 
 ```bash
-./gradlew assembleDebug          # APK (JNI bridge builds via CMake)
-tools/build-hangover.sh          # Wine + Box64 runtime (needs ~5 GB disk, ≥4 GB RAM)
+# 1. Native Rust JNI + APK
+./gradlew assembleDebug
+
+# 2. Optional native runtime (Box64; Wine experiments require CI-scale resources)
+tools/build-hangover.sh
+
+# 3. Architecture sanity check
+bash tools/check-arm-compat.sh app/src/main/jniLibs/arm64-v8a
 ```
 
-Native `.so` files land in `app/src/main/jniLibs/` (gitignored — see [FILE_SIZE_POLICY.md](FILE_SIZE_POLICY.md)); Android auto-extracts binaries named `lib*.so` to `nativeLibraryDir`, which is how the app locates `wine64` at launch.
+Native binaries under `app/src/main/jniLibs/` are build outputs and are not committed to git; see [`FILE_SIZE_POLICY.md`](FILE_SIZE_POLICY.md).
 
-## Demo
+### Validation commands
 
-![ExeStart demo](docs/demo/Code_Generated_Image.gif)
+```bash
+cd native/rust
+cargo test --all-targets
+cargo clippy --all-targets -- -D warnings
 
-▶ [Walkthrough video (MP4)](docs/demo/exestart-demo.mp4)
+cd ../..
+python3 tests/test_pe_compat.py
+bash tools/check-arm-compat.sh app/src/main/jniLibs/arm64-v8a
+```
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `app/src/main/java/...` | Kotlin UI, activities, services, JNI bindings |
+| `native/rust` | Rust `cdylib` core (`libexestart_jni.so`) |
+| `app/src/main/jniLibs/arm64-v8a/` | Generated native libraries (gitignored outputs) |
+| `app/src/main/assets/wine/` | Generated Wine runtime assets when the Wine experiment succeeds |
+| `tools/build-hangover.sh` | Pinned Box64 build + Wine experiment driver |
+| `tools/patches/` | Compatibility patches applied to upstream native sources |
+| `compat/` | Android 8 / bionic compatibility shims compiled into Wine experiments |
+| `tests/` | PE fixture checks and compatibility matrix data |
+| `docs/` | Architecture, migration, audit, and compatibility documentation |
 
 ## Documentation
 
-| Doc | Contents |
+| Document | Contents |
 |---|---|
-| [HANDOFF.md](HANDOFF.md) | Per-phase build status, device test checklist |
-| [AGENTS_GUIDE.md](AGENTS_GUIDE.md) | Repo conventions for automated agents |
-| [docs/DESIGN.md](docs/DESIGN.md) | Architecture decisions and reasoning |
-| [docs/UI_TOKENS.md](docs/UI_TOKENS.md) | Design tokens (colors, type, layout) |
+| [docs/DESIGN.md](docs/DESIGN.md) | Architecture decisions and component contracts |
+| [docs/WINE_ANDROID8_MIGRATION.md](docs/WINE_ANDROID8_MIGRATION.md) | Wine on Android 8 / bionic migration plan and iteration tracker |
+| [docs/HANGOVER_BUILD_AUDIT.md](docs/HANGOVER_BUILD_AUDIT.md) | Native build script audit, pins, and risk register |
 | [docs/ANDROID8_COMPAT.md](docs/ANDROID8_COMPAT.md) | Android 8 (API 26) compatibility audit |
-| [docs/HANGOVER_BUILD_AUDIT.md](docs/HANGOVER_BUILD_AUDIT.md) | Native build script audit + pins |
-| [BUG_HUNT_LOG.md](BUG_HUNT_LOG.md) | Bug hunt log (BH-xx entries) |
-| [FILE_SIZE_POLICY.md](FILE_SIZE_POLICY.md) | Binary/file size policy |
-| [R8_RELEASE_POLICY.md](R8_RELEASE_POLICY.md) | R8 / minification policy |
-| [PRIVACY.md](PRIVACY.md) | Privacy: nothing leaves the device |
+| [docs/EXE_COMPAT_MATRIX.md](docs/EXE_COMPAT_MATRIX.md) | Executable compatibility observations |
+| [docs/ARM_COMPAT_MATRIX.md](docs/ARM_COMPAT_MATRIX.md) | ARM64 native library compatibility matrix |
+| [docs/VIRTUAL_CONTROLLER.md](docs/VIRTUAL_CONTROLLER.md) | Controller overlay mapping contract |
+| [docs/RUST_MIGRATION_BENCH.md](docs/RUST_MIGRATION_BENCH.md) | Rust migration scope and benchmarks |
+| [docs/UI_TOKENS.md](docs/UI_TOKENS.md) | Visual design tokens |
+| [BUILD_GITHUB.md](BUILD_GITHUB.md) | Step-by-step GitHub Actions build guide |
+| [TEST_REPORT.md](TEST_REPORT.md) | Test coverage summary |
+| [HANDOFF.md](HANDOFF.md) | Phase status and device test checklist |
+| [AGENTS_GUIDE.md](AGENTS_GUIDE.md) | Repository conventions for automated contributors |
+| [BUG_HUNT_LOG.md](BUG_HUNT_LOG.md) | Numbered bug-hunt findings and fixes |
+| [INCONSISTENCY_LOG.md](INCONSISTENCY_LOG.md) | Cross-document inconsistency register |
+| [FILE_SIZE_POLICY.md](FILE_SIZE_POLICY.md) | Binary size and commit policy |
+| [R8_RELEASE_POLICY.md](R8_RELEASE_POLICY.md) | R8/minification and release policy |
+| [PRIVACY.md](PRIVACY.md) | On-device data handling and privacy statement |
 
-## What to expect (honest scope)
+## Scope and non-goals
 
-- **Works today:** small console x86_64 binaries. `tests/fixtures/exe/hello.exe` is the reference test case.
-- **Out of scope for rev A:** 32-bit-only x86 without WoW64, .NET Framework, Direct3D games, anti-cheat/DRM, kernel drivers.
-- **Failure is handled, not hidden:** unsupported archs are rejected at import; a missing runtime gives a toast with the exit code, never a crash.
-- **First CI run is slow:** the Hangover Wine build takes a while on the runner; the cache (`~/.cache/exestart-hangover`) makes later runs faster.
+**Supported by the current debug path:** small x86_64 console PE applications through Box64; the repository fixtures under `tests/fixtures/exe/` are the reference regression cases.
 
-## License
+**Not promised by the current build:**
 
-ExeStart's own code is **MIT**. It links third-party runtimes with their own obligations: **Wine & Hangover — LGPL-2.1** (kept as dynamically linked `.so`), **Box64 — MIT**. Their notices ship in the APK under `assets/`.
+- ARM32 / x86 32-bit Windows applications without a complete WoW64 stack.
+- .NET Framework, Direct3D-gaming-grade graphics, anti-cheat or DRM-protected titles, and kernel drivers.
+- A click-through Wine desktop environment; ExeStart launches individual executables through a native bridge.
+
+**Failure policy:** an unsupported PE format is rejected at import; a missing native runtime produces a visible no-wine status and a clear exit code instead of a silent crash.
+
+## Privacy
+
+ExeStart performs file inspection and process launching on-device. It does not upload executables, logs, or device identifiers to a backend; see [`PRIVACY.md`](PRIVACY.md). The optional run log remains local until the user chooses to share it.
+
+## Licensing
+
+- ExeStart application code: **MIT**.
+- Rust native core and compatibility shims: **LGPL-2.1** where derived from the Wine ecosystem; see `native/rust/Cargo.toml`.
+- Wine and Hangover: **LGPL-2.1**, dynamically linked and built from pinned upstream source; source references and build pins are recorded in `docs/HANGOVER_BUILD_AUDIT.md`.
+- Box64: **MIT**.
+
+Upstream license notices are retained with the corresponding sources and packaged assets.
