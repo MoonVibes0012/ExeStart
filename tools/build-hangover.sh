@@ -127,6 +127,21 @@ echo "[3/4] wine bionic rev B — eksperimen berlapis non-fatal (lihat docs/WINE
 WINE_STATUS="$WINE_STATUS_ROOT"
 mkdir -p "$WINE_STATUS" "$CACHE/wine-tools" "$CACHE/wine-build" "$CACHE/wine-dist" "$CACHE/wine-shim"
 
+# Iter 10: bukti toolchain untuk blocker PE-link (clang tanpa target Windows/aarch64).
+# Non-fatal; masuk artifact hangover-build-log untuk perencanaan llvm-mingw berikutnya.
+{
+  echo "== NDK clang version =="
+  "$TOOLCHAIN/bin/clang" --version 2>&1 | head -3 || true
+  echo "== targets mengandung aarch64/windows/mingw =="
+  "$TOOLCHAIN/bin/clang" --print-targets 2>&1 | grep -Ei "aarch64|windows|mingw" || echo "(tidak ada target aarch64/windows pada NDK clang)"
+  echo "== llvm-mingw =="
+  if [ -n "${EXESTART_LLVM_MINGW:-}" ] && [ -x "$EXESTART_LLVM_MINGW/bin/x86_64-w64-mingw32-gcc" ]; then
+    echo "EXESTART_LLVM_MINGW: $EXESTART_LLVM_MINGW"
+  else
+    echo "llvm-mingw tidak diset (EXESTART_LLVM_MINGW) — jalur PE cross tersedia bila diisi"
+  fi
+} > "$WINE_STATUS/toolchain-targets.txt" 2>&1 || true
+
 exp_status() { # exp_status <nama> <ok|fail> <durasi-det>
   printf '{"exp":"%s","result":"%s","seconds":%s,"end":"%s"}\n' \
     "$1" "$2" "$3" "$(date -u +%FT%TZ)" >> "$WINE_STATUS/summary.jsonl"
