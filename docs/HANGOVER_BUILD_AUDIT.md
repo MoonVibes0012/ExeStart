@@ -27,6 +27,7 @@ Script asli **tidak akan pernah bisa jalan** (bug fatal). Telah ditulis ulang. H
 ## Pin environment CI
 `ANDROID_NDK_VERSION=27.2.12479018 · ANDROID_PLATFORM=android-26 · BUILD_TOOLS=35.0.0 · GRADLE_VERSION=8.10 (wrapper) · JAVA_VERSION=17 · compileSdk/targetSdk=35`
 
-## Yang belum tuntas (jujur)
-- Build bionic wine arm64ec **belum pernah sukses dieksekusi** end-to-end oleh siapa pun di repo ini — hanya didokumentasikan pola upstream Wine Android + Termux hangover packaging. Iterasi CI akan tercatat di BUG_HUNT_LOG.md.
-- DLL emulator PE (`libarm64ecfex.dll`, `wowbox64.dll`) butuh llvm-mingw — dijadwalkan rev B.
+## Yang belum tuntas (jujur, update iterasi CI)
+- **Box64 bionic API 26: tuntas** dan terpakai di APK debug.
+- **Wine bionic: build parsial, belum end-to-end.** Sejak iter 7 (`7d6e27d`, run `51124823022`) `make -k install` mengisi `wine-dist/arm64-v8a/lib/wine` dengan 24 Unix `.so` (termasuk `ntdll.so`) dan arsip PE; loader `bin/wine`, `server/wineserver`, DLL runtime PE lengkap, serta smoke test `.exe` di perangkat belum terbukti. Iterasi terbaru tercatat di `docs/WINE_ANDROID8_MIGRATION.md` §4 dan `BUG_HUNT_LOG.md`.
+- DLL emulator PE (`libarm64ecfex.dll`, `wowbox64.dll`) butuh llvm-mingw — dijadwalkan lanjutan.

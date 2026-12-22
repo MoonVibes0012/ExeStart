@@ -785,11 +785,17 @@ class MainActivity : Activity() {
             pushLog("  box64      : ${box64Bin?.name ?: "tidak ada"}")
             pushLog("  native jni : ${if (ExeStartJni.available) "OK" else "TIDAK ADA"}")
             pushLog("  prefix     : ${prefix.absolutePath}")
-            pushLog("  alasan     : APK ini mode no-wine (libwine64.so belum ter-build di CI).")
+            val wineAssetEntries = try { assets.list("wine")?.isNotEmpty() == true } catch (_: Exception) { false }
+            val wineHint = if (wineAssetEntries) {
+                "aset Wine parsial terkemas di APK, tetapi loader Wine belum tersedia lengkap."
+            } else {
+                "APK ini mode no-wine: loader Wine belum tersedia."
+            }
+            pushLog("  alasan     : $wineHint")
             showErrorToast("Wine gagal start · exit 127") {
                 showErrorModal(
                     "Gagal menjalankan .exe",
-                    "${exe.name} belum bisa dijalankan karena binary Wine (libwine64.so) belum terpasang di APK ini.\n\nMode saat ini: no-wine · exit 127",
+                    "${exe.name} belum bisa dijalankan karena loader Wine (libwine64.so/wine) belum tersedia lengkap.\n\n$wineHint\nMode saat ini: no-wine · exit 127",
                     primaryLabel = "Tutup"
                 )
             }

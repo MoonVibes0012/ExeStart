@@ -44,8 +44,8 @@ Wine stage gagal pada 3 iterasi wine-spesifik di CI (run 3/4/5):
 Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: packaging Termux butuh banyak patch). Sesuai kebijakan fallback rev A: **APK no-wine diproduksi; wine dilanjutkan manual nanti**. Skrip sudah benar strukturnya (tools native, pins, cache, retry) — lanjutan tinggal mengiterasi patch wine.
 
 ## Run CI terakhir (jujur)
-- Run 5 (50661915378): unit-test ✅ · build-hangover ❌ (wine) · build-apk ✅ (no-wine fallback) — commit `1a3f84c`.
-- Nama artifact `-with-wine` hanya muncul bila hangover job hijau; sampai wine selesai, artifact aktual = no-wine (±12 MB) + `hangover-native-libs` (libbox64.so).
+- Rev B: unit-test ✅ · build-hangover ✅ dengan Wine eksperimen non-fatal · build-apk ✅.
+- Run `51124823022` (`7d6e27d`) menghasilkan artifact `exestart-debug-apk-with-wine` karena aset Wine parsial terdeteksi; ini **bukan** bukti `.exe` bisa dijalankan. Arti mode ditentukan dari isi artifact native, bukan status job (INC-06).
 
 ## Langkah user berikutnya
 1. Download artifact `exestart-debug-apk-no-wine` dari run terbaru → sideload di HP arm64 Android 8+.
@@ -63,7 +63,7 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 - **minSdk tetap 26** (Android 8) — aapt verified. Debug-only, versionCode 2 / 0.2.0-revB.
 - **JNI C → Rust cdylib** (`native/rust`, `libexestart_jni.so` ~400 KB): kontrak lama dipertahankan + `PeValidatorExt.validateExt`. cargo test 45 (38 unit + 7 integrasi) · clippy `-D warnings` bersih · gradle testDebugUnitTest 32 lulus.
 - **Virtual controller (prioritas #1 rev B)** — overlay service + layout JSON + preset (xbox/ps/switch/generic) + layout editor + settings/test screen + mapping XInput; detail `docs/VIRTUAL_CONTROLLER.md`. Runtime overlay = perlu uji manual di HP (sandbox tanpa emulator — lihat checklist).
-- **Wine**: tetap deferred — rev B menambah eksperimen non-fatal di CI (api28 → api26+shim → tanpa-wine-tools) + BOX32 box64; status live di `~/.cache/exestart-hangover/wine-status/summary.jsonl` per run & tabel §4 `docs/WINE_ANDROID8_MIGRATION.md`.
+- **Wine**: eksperimen non-fatal di CI (api28 → api26+shim → layout `arm64-v8a` → packaging parsial). Iter 7 (`7d6e27d`) menghasilkan dist Wine parsial dan artifact `exestart-debug-apk-with-wine`, tetapi loader/smoke test `.exe` belum terbukti; status live di `~/.cache/exestart-hangover/wine-status/summary.jsonl` per run & tabel §4 `docs/WINE_ANDROID8_MIGRATION.md`.
 - **Compat matrix**: `docs/ARM_COMPAT_MATRIX.md` + `docs/EXE_COMPAT_MATRIX.md` (+ warning UI extended di Config).
 
 ## Checklist uji user rev B (HP Android 8+, arm64)
@@ -76,5 +76,5 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 
 ## Batas jujur rev B
 - Overlay/gamepad **belum teruji di perangkat nyata** — hanya unit test JVM + test screen. Screenshot = mockup (docs/img/).
-- Wine belum jalan (eksperimen CI rev B berjalan; fallback no-wine tetap).
-- libbox64/libbox64-32/libwine64 hanya ada di APK bila CI stage sukses (artifact native libs di-merge sebelum assembleDebug).
+- Wine belum terbukti menjalankan `.exe` (build parsial di CI; fallback no-wine tetap saat loader absen).
+- `libbox64.so`, aset Wine parsial, dan (bila build tree memuatnya) `libwine64.so`/`libwineserver.so` hanya masuk APK bila stage CI sukses; artifact native libs di-merge sebelum `assembleDebug`.
