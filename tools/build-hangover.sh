@@ -213,19 +213,18 @@ TARGET_API="${EXESTART_TARGET_API:-26}"
 
 # ---- 3c. EXP API 26 + shim Android 8 (prioritas utama saat TARGET_API=26) ----
 if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACHE/wine-dist/.done" ]; then
-  if [ ! -f "$CACHE/wine-shim/.done" ]; then
-    if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -c \
-        "$ROOT/compat/posix_spawnp_shim.c" \
-        -I"$ROOT/compat" -o "$CACHE/posix_spawn_shim.o" \
-        > "$WINE_STATUS/shim-compile.log" 2>&1 \
-      && "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -c \
-        "$ROOT/compat/android8_compat_shim.c" \
-        -I"$ROOT/compat" -o "$CACHE/android8_compat_shim.o" \
-        >> "$WINE_STATUS/shim-compile.log" 2>&1; then
-      touch "$CACHE/wine-shim/.done"
-    else
-      echo "  shim gagal dikompilasi (lihat $WINE_STATUS/shim-compile.log)"
-    fi
+  # Selalu rebuild objek shim saat source berubah (cache lama tanpa fungsi baru).
+  if "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -c \
+      "$ROOT/compat/posix_spawnp_shim.c" \
+      -I"$ROOT/compat" -o "$CACHE/posix_spawn_shim.o" \
+      > "$WINE_STATUS/shim-compile.log" 2>&1 \
+    && "$TOOLCHAIN/bin/clang" --target=aarch64-linux-android26 -fPIC -O2 -D__ANDROID_API__=26 -c \
+      "$ROOT/compat/android8_compat_shim.c" \
+      -I"$ROOT/compat" -o "$CACHE/android8_compat_shim.o" \
+      >> "$WINE_STATUS/shim-compile.log" 2>&1; then
+    touch "$CACHE/wine-shim/.done"
+  else
+    echo "  shim gagal dikompilasi (lihat $WINE_STATUS/shim-compile.log)"
   fi
   if [ -f "$CACHE/wine-shim/.done" ] && [ -f "$CACHE/posix_spawn_shim.o" ] && [ -f "$CACHE/android8_compat_shim.o" ]; then
     if run_exp "wine-api26-shim" bash -c '
@@ -237,6 +236,7 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
         export enable_wineandroid_drv=no
         export CFLAGS="${CFLAGS:-} -fPIC -O2 -D__ANDROID_API__=26 -DEXESTART_SHIM_HEAP_ABI=1 -include $2/compat/posix_spawn_shim.h -include $2/compat/android8_compat_shim.h"
         export LDFLAGS="${LDFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
+        export LDEXECFLAGS="${LDEXECFLAGS:-} $0/posix_spawn_shim.o $0/android8_compat_shim.o -Wl,-z,max-page-size=16384"
         export ac_cv_func_posix_spawn=yes
         export ac_cv_func_posix_spawnp=yes
         export ac_cv_func_getrandom=yes
@@ -251,15 +251,14 @@ if [ "$TARGET_API" = "26" ] && [ -f "$CACHE/wine-tools/.done" ] && [ ! -f "$CACH
           --without-cups --without-dbus --without-pulse \
           --without-gstreamer --without-oss --without-mingw \
           --disable-tests && \
-        sed -i -e "s#libs/ffmpeg\\b##g" -e "s#libs/jxr\\b##g" -e "s#dlls/wineandroid\\.drv\\b##g" Makefile && \
-        sed -i "/dlls\\/wineandroid\\.drv\\/wine-debug\\.apk:/,+2d" Makefile && \
+        rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
         ( make -k -j"$(nproc)" || true; make install || true )' \
       "$CACHE" "$TOOLCHAIN" "$ROOT"; then
       : # status eksperimen dicatat; keberhasilan ditentukan oleh bin/wine64 di bawah
     fi
-    if [ -f "$CACHE/wine-dist/bin/wine64" ]; then
+    if [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ]; then
       install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
-      echo "  wine-api26-shim: dist wine64 terdeteksi → WINE_OK=1"
+      echo "  wine-api26-shim: dist wine loader terdeteksi → WINE_OK=1"
     fi
   fi
 fi
@@ -283,15 +282,14 @@ if [ -f "$CACHE/wine-tools/.done" ] && [ "$WINE_OK" = 0 ] && [ ! -f "$CACHE/wine
         --without-cups --without-dbus --without-pulse \
         --without-gstreamer --without-oss --without-mingw \
         --disable-tests && \
-      sed -i -e "s#libs/ffmpeg\\b##g" -e "s#libs/jxr\\b##g" -e "s#dlls/wineandroid\\.drv\\b##g" Makefile && \
-      sed -i "/dlls\\/wineandroid\\.drv\\/wine-debug\\.apk:/,+2d" Makefile && \
+      rm -rf libs/ffmpeg libs/jxr dlls/wineandroid.drv && \
       ( make -k -j"$(nproc)" || true; make install || true )' \
     "$CACHE" "$TOOLCHAIN" "$ROOT"; then
     :
   fi
-  if [ -f "$CACHE/wine-dist/bin/wine64" ]; then
+  if [ -f "$CACHE/wine-dist/bin/wine64" ] || [ -f "$CACHE/wine-dist/bin/wine" ]; then
     install_wine_dist; WINE_OK=1; touch "$CACHE/wine-dist/.done"
-    echo "  wine-api28: dist wine64 terdeteksi → WINE_OK=1"
+    echo "  wine-api28: dist wine loader terdeteksi → WINE_OK=1"
   fi
 fi
 

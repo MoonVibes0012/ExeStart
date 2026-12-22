@@ -164,7 +164,7 @@ ssize_t exestart_process_vm_writev(pid_t pid, const struct iovec *local_iov,
     return -1;
 }
 
-int exestart_futimes(const char *path, const struct timeval tv[2]) {
+int exestart_futimes(int fd, const struct timeval tv[2]) {
     struct timespec ts[2];
     struct timespec *p = NULL;
     if (tv) {
@@ -174,7 +174,7 @@ int exestart_futimes(const char *path, const struct timeval tv[2]) {
         ts[1].tv_nsec = tv[1].tv_usec * 1000L;
         p = ts;
     }
-    return utimensat(AT_FDCWD, path, p, 0);
+    return futimens(fd, p);
 }
 
 #endif /* EXESTART_A8_SHIM_ACTIVE */

@@ -68,7 +68,7 @@ ssize_t exestart_process_vm_readv(pid_t pid, const struct iovec *local_iov,
 ssize_t exestart_process_vm_writev(pid_t pid, const struct iovec *local_iov,
                                    unsigned long liovcnt, const struct iovec *remote_iov,
                                    unsigned long riovcnt, unsigned long flags);
-int exestart_futimes(const char *path, const struct timeval tv[2]);
+int exestart_futimes(int fd, const struct timeval tv[2]);
 
 #ifndef pipe2
 #define pipe2 exestart_pipe2
