@@ -176,7 +176,7 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_execBox64(
     stderr_fd: jint,
 ) -> jint {
     catch_unwind(AssertUnwindSafe(|| {
-        let empty = JString::from_raw(std::ptr::null_mut());
+        let empty = unsafe { JString::from_raw(std::ptr::null_mut()) };
         spawn_program(&mut env, RunMode::Box64, box_path, exe_path, args, empty, work_dir, stdout_fd, stderr_fd)
     }))
     .unwrap_or(-1)
