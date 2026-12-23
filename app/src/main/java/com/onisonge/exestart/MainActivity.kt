@@ -820,15 +820,15 @@ class MainActivity : Activity() {
         if (!prefixMgr.hasValidRuntime()) {
             running = false
             dot.setTextColor(err)
-            statusInfo.text = "stopped · no-wine (exit 127)"
+            statusInfo.text = "stopped · no valid runtime (exit 127)"
             stopBtn.isEnabled = true
             stopBtn.alpha = 1f
             stopBtn.text = "Kembali"
             stopBtn.setTextColor(acc)
             stopBtn.background = boxBg(Color.TRANSPARENT, acc)
-            pushLog("[ExeStart] Wine runtime tidak ditemukan — eksekusi dibatalkan sebelum fork().")
+            pushLog("[ExeStart] Tidak ada runtime ELF AArch64 valid (Wine maupun Box64) — eksekusi dibatalkan sebelum fork().")
             pushLog("  target exe : ${exe.name} (${exe.length() / 1024} KB)")
-            pushLog("  wine path  : ${wineBin.absolutePath} (tidak ada)")
+            pushLog("  wine path  : ${wineBin.absolutePath} (tidak valid)")
             pushLog("  box64      : ${box64Bin?.name ?: "tidak ada"}")
             pushLog("  native jni : ${if (ExeStartJni.available) "OK" else "TIDAK ADA"}")
             pushLog("  prefix     : ${prefix.absolutePath}")
