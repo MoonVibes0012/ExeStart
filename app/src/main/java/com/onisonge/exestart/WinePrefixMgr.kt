@@ -97,10 +97,12 @@ class WinePrefixMgr(private val context: Context) {
      */
     fun privateWorkDir(exe: File): File {
         val root = File(context.filesDir, "work")
+        root.mkdirs()
+        // BH-60: tidak menyimpan artefak run exe lain dari sesi sebelumnya.
+        root.listFiles()?.forEach { it.deleteRecursively() }
         val safe = exe.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         val dir = File(root, safe.ifBlank { "run" })
         dir.mkdirs()
-        dir.listFiles()?.forEach { it.deleteRecursively() }
         return dir
     }
 
