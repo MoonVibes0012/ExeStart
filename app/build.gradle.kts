@@ -11,6 +11,13 @@ android {
     namespace = "com.onisonge.exestart"
     compileSdk = 35
 
+    // BH-92: AGP 8 menonaktifkan pembuatan BuildConfig secara default; MainActivity
+    // (BH-76) membaca BuildConfig.VERSION_NAME / VERSION_CODE, jadi fitur ini wajib
+    // diaktifkan agar `:app:compileDebugKotlin` tidak gagal "Unresolved reference".
+    buildFeatures {
+        buildConfig = true
+    }
+
     signingConfigs {
         create("beta") {
             if (!betaKeystoreB64.isNullOrBlank()) {

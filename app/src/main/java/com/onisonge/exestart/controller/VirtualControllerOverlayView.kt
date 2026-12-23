@@ -154,6 +154,8 @@ class VirtualControllerOverlayView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val op = prefs.opacity / 100f
+        // BH-95: panggil pressedIds() sekali per frame (bukan dua kali); daftar
+        // dibangun ulang dari pointer aktif tiap pemanggilan.
         val pressedIds = router.pressedIds()
         val locals = resolved.map { it.copy(cx = it.cx - originX, cy = it.cy - originY) }
         renderer.drawGroupHousings(canvas, locals, op)
@@ -175,7 +177,7 @@ class VirtualControllerOverlayView(
             ripplePaint.alpha = (77 * (1 - t) * op).toInt().coerceIn(0, 77)
             canvas.drawCircle(r.cx - originX, r.cy - originY, r.baseR * (1f + 0.5f * t), ripplePaint)
         }
-        if (ripples.isNotEmpty() || router.pressedIds().isNotEmpty()) postInvalidateOnAnimation()
+        if (ripples.isNotEmpty() || pressedIds.isNotEmpty()) postInvalidateOnAnimation()
         if (editMode) drawEditChrome(canvas)
     }
 
@@ -281,7 +283,8 @@ class VirtualControllerOverlayView(
         }
     }
 
-    private fun handleEditUp(x: Float, y: Float) {
+    @Suppress("UNUSED_PARAMETER")
+    private fun handleEditUp(_x: Float, _y: Float) {
         dragId = null
         resolve()
     }

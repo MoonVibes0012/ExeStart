@@ -1,6 +1,7 @@
 package com.onisonge.exestart
 
 import android.content.Context
+import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 
 /** Mengelola WINEPREFIX + pencarian binary Wine/Box64 untuk Android 8+. */
@@ -178,10 +179,11 @@ class WinePrefixMgr(private val context: Context) {
 
     private fun appVersionCode(): String {
         return try {
-            context.packageManager
-                .getPackageInfo(context.packageName, 0)
-                .versionCode
-                .toString()
+            // BH-96: PackageInfo#versionCode deprecated sejak API 33; pakai
+            // PackageInfoCompat (long versionCode) agar tidak ada warning compile
+            // dan remain benar untuk versi > Int.MAX di rilis masa depan.
+            val pkg = context.packageManager.getPackageInfo(context.packageName, 0)
+            PackageInfoCompat.getLongVersionCode(pkg).toString()
         } catch (_: Exception) {
             "unknown"
         }

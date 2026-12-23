@@ -425,7 +425,7 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.Main) {
                     when {
                         result == null -> showErrorToast("Import gagal — tidak bisa membuka file") { pickExe() }
-                        result.invalidReason != null -> showErrorToast(result.invalidReason!!) { pickExe() }
+                        result.invalidReason != null -> showErrorToast(result.invalidReason) { pickExe() }
                         result.ext?.valid == true -> {
                             pickers.add(result)
                             showHome()
