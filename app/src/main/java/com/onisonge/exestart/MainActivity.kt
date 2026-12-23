@@ -671,6 +671,9 @@ class MainActivity : Activity() {
             outJob?.cancel(); outJob = null
             errJob?.cancel(); errJob = null
             runJob?.cancel(); runJob = null
+            // BH-71: saat user menekan Stop, artefak volatile (trace/core/work/prefix)
+            // langsung dibersihkan, tidak menunggu run berikutnya.
+            try { prefixMgr.cleanVolatileRuntime() } catch (_: Throwable) {}
             withContext(Dispatchers.Main) {
                 running = false
                 onStopped?.invoke(rc)
@@ -810,10 +813,11 @@ class MainActivity : Activity() {
 
         screen.addView(root)
 
-        // Pre-flight check: jangan fork() jika tak ada Wine maupun Box64.
+        // Pre-flight check: jangan fork() bila tidak ada Wine maupun Box64 yang
+        // valid secara ELF (BH-69: file ada tapi bukan ELF AArch64 tidak lolos).
         // Bila Box64 tersedia (mode APK no-wine), lanjut ke runJob agar
         // fallback BH-42 dapat mengeksekusi PE x86/x86_64 tanpa Wine.
-        if (!wineBin.exists() && box64Bin == null) {
+        if (!prefixMgr.hasValidRuntime()) {
             running = false
             dot.setTextColor(err)
             statusInfo.text = "stopped · no-wine (exit 127)"
