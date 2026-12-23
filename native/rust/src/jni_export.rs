@@ -139,7 +139,7 @@ fn read_bytes<'local>(env: &mut JNIEnv, data: &JByteArray<'local>) -> Option<Vec
 
 // ---------------- ExeStartJni.execWine / execBox64 (kontrak rev A) ----------------
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum RunMode {
     Wine,
     Box64,
