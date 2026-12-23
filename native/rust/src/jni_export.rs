@@ -137,7 +137,13 @@ fn read_bytes<'local>(env: &mut JNIEnv, data: &JByteArray<'local>) -> Option<Vec
     Some(slice.to_vec()) // batas JNI: perlu owned agar guard release aman
 }
 
-// ---------------- ExeStartJni.execWine / stopPid (kontrak rev A) ----------------
+// ---------------- ExeStartJni.execWine / execBox64 (kontrak rev A) ----------------
+
+#[derive(Clone, Copy)]
+enum RunMode {
+    Wine,
+    Box64,
+}
 
 #[no_mangle]
 pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_execWine(
@@ -152,54 +158,158 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_execWine(
     stderr_fd: jint,
 ) -> jint {
     catch_unwind(AssertUnwindSafe(|| {
-        exec_wine_impl(&mut env, ExecArgs { wine_path, exe_path, args, prefix, work_dir, stdout_fd, stderr_fd })
+        spawn_program(&mut env, RunMode::Wine, wine_path, exe_path, args, prefix, work_dir, stdout_fd, stderr_fd)
     }))
     .unwrap_or(-1)
 }
 
-struct ExecArgs<'local> {
-    wine_path: JString<'local>,
-    exe_path: JString<'local>,
+/** BH-42: fallback Box64 langsung (emulasi x86_64/x86) bila Wine tidak bisa menjalankan PE. */
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_execBox64(
+    mut env: JNIEnv,
+    _class: JClass,
+    box_path: JString,
+    exe_path: JString,
     args: jobjectArray,
-    prefix: JString<'local>,
-    work_dir: JString<'local>,
+    work_dir: JString,
     stdout_fd: jint,
     stderr_fd: jint,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        let empty = JString::from_raw(std::ptr::null_mut());
+        spawn_program(&mut env, RunMode::Box64, box_path, exe_path, args, empty, work_dir, stdout_fd, stderr_fd)
+    }))
+    .unwrap_or(-1)
 }
 
-fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
-    let ExecArgs { wine_path, exe_path, args, prefix, work_dir, stdout_fd, stderr_fd } = a;
+fn spawn_program(
+    env: &mut JNIEnv,
+    mode: RunMode,
+    bin: JString,
+    exe: JString,
+    args: jobjectArray,
+    prefix: JString,
+    work_dir: JString,
+    stdout_fd: jint,
+    stderr_fd: jint,
+) -> jint {
     use std::ffi::CString;
     use std::os::raw::c_char;
 
-    let wine = jstring_to_string(env, &wine_path);
-    if wine.is_empty() || !std::path::Path::new(&wine).exists() {
+    let bin_s = jstring_to_string(env, &bin);
+    if bin_s.is_empty() || !std::path::Path::new(&bin_s).exists() {
         return 127;
     }
-    let exe = jstring_to_string(env, &exe_path);
-    let prefix = jstring_to_string(env, &prefix);
-    let workdir = if work_dir.is_null() { None } else { Some(jstring_to_string(env, &work_dir)) };
+    let exe_s = jstring_to_string(env, &exe);
+    let prefix_s = jstring_to_string(env, &prefix);
+    let work_s = if work_dir.is_null() { None } else { Some(jstring_to_string(env, &work_dir)) };
 
     let args_arr = unsafe { JObjectArray::from_raw(args) };
     let argc = env.get_array_length(&args_arr).unwrap_or(0);
     let mut arg_strings: Vec<CString> = Vec::with_capacity(argc as usize + 2);
-    arg_strings.push(CString::new(wine.clone()).unwrap_or_default());
-    arg_strings.push(CString::new(exe).unwrap_or_default());
+    arg_strings.push(CString::new(bin_s.clone()).unwrap_or_default());
+    arg_strings.push(CString::new(exe_s).unwrap_or_default());
     for i in 0..argc {
-        let obj = env.get_object_array_element(&args_arr, i).ok();
-        if let Some(o) = obj {
+        if let Some(o) = env.get_object_array_element(&args_arr, i).ok() {
             let s = jstring_to_string(env, &JString::from(o));
             arg_strings.push(CString::new(s).unwrap_or_default());
         }
     }
-    let wine_c = CString::new(wine).unwrap_or_default();
-    let prefix_c = CString::new(prefix).unwrap_or_default();
-    let workdir_c = workdir.as_ref().and_then(|s| CString::new(s.clone()).ok());
+    let bin_c = CString::new(bin_s).unwrap_or_default();
+    let prefix_c = CString::new(prefix_s).unwrap_or_default();
+    let workdir_c = work_s.as_ref().and_then(|s| CString::new(s.clone()).ok());
 
     let mut argv: Vec<*const c_char> = arg_strings.iter().map(|s| s.as_ptr()).collect();
     argv.push(std::ptr::null());
 
-    // Bangun envp SEBELUM fork() agar child hanya memanggil fungsi async-signal-safe (tanpa setenv).
+    let mut env_strings: Vec<CString> = Vec::new();
+    match mode {
+        RunMode::Wine => build_wine_env(&mut env_strings, &bin_c, &prefix_c),
+        RunMode::Box64 => build_box64_env(&mut env_strings, &bin_c, &prefix_c, &workdir_c),
+    }
+    let mut envp: Vec<*const c_char> = env_strings.iter().map(|s| s.as_ptr()).collect();
+    envp.push(std::ptr::null());
+
+    let pid = unsafe { libc::fork() };
+    if pid == 0 {
+        // child — murni async-signal-safe (setpgid, chdir, dup2, execve, _exit)
+        unsafe {
+            libc::setpgid(0, 0);
+            if let Some(wd) = &workdir_c {
+                libc::chdir(wd.as_ptr());
+            }
+            dup_fds(stdout_fd, stderr_fd);
+            libc::execve(bin_c.as_ptr(), argv.as_ptr(), envp.as_ptr());
+            // BH-40: kernel menolak execve (ENOENT/EACCES/ENOEXEC/ELIBBAD...) —
+            // tulis errno ke pipe log sebelum keluar 127, bukan diam tanpa pesan.
+            let errno = *libc::__errno_location();
+            let mut buf = [0u8; 360];
+            let fmt = b"execve(%s) gagal: errno=%d (%s)\n\0";
+            let n = libc::snprintf(
+                buf.as_mut_ptr() as *mut c_char,
+                buf.len(),
+                fmt.as_ptr() as *const c_char,
+                bin_c.as_ptr(),
+                errno,
+                libc::strerror(errno),
+            );
+            if n > 0 {
+                libc::write(libc::STDERR_FILENO, buf.as_ptr() as *const libc::c_void, n as usize);
+            }
+            libc::_exit(127);
+        }
+    }
+    if pid < 0 {
+        return -1;
+    }
+    ACTIVE_CHILD_PID.store(pid, Ordering::SeqCst);
+    let mut status: i32 = 0;
+    loop {
+        let waited = unsafe { libc::waitpid(pid, &mut status, 0) };
+        if waited >= 0 {
+            break;
+        }
+        if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+            break;
+        }
+    }
+    ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
+    if libc::WIFEXITED(status) {
+        return libc::WEXITSTATUS(status);
+    }
+    if libc::WIFSIGNALED(status) {
+        return 128 + libc::WTERMSIG(status);
+    }
+    -2
+}
+
+unsafe fn dup_fds(stdout_fd: jint, stderr_fd: jint) {
+    if stdout_fd >= 0 && stderr_fd == libc::STDOUT_FILENO {
+        let saved_err = libc::dup(stderr_fd);
+        if stdout_fd != libc::STDOUT_FILENO {
+            libc::dup2(stdout_fd, libc::STDOUT_FILENO);
+        }
+        if saved_err >= 0 {
+            libc::dup2(saved_err, libc::STDERR_FILENO);
+            libc::close(saved_err);
+        }
+    } else {
+        if stdout_fd >= 0 && stdout_fd != libc::STDOUT_FILENO {
+            libc::dup2(stdout_fd, libc::STDOUT_FILENO);
+        }
+        if stderr_fd >= 0 && stderr_fd != libc::STDERR_FILENO {
+            libc::dup2(stderr_fd, libc::STDERR_FILENO);
+        }
+    }
+}
+
+fn build_wine_env(
+    env_strings: &mut Vec<std::ffi::CString>,
+    wine_c: &std::ffi::CString,
+    prefix_c: &std::ffi::CString,
+) {
+    use std::ffi::CString;
+
     let prefix_str = prefix_c.to_string_lossy().into_owned();
     let wine_dir = std::path::Path::new(wine_c.to_string_lossy().as_ref())
         .parent()
@@ -209,7 +319,7 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     let has_home = std::env::var_os("HOME").is_some();
     let prev_ld = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
 
-    let mut env_strings: Vec<CString> = std::env::vars()
+    let mut tmp: Vec<CString> = std::env::vars()
         .filter(|(k, _)| {
             k != "WINEPREFIX"
                 && k != "WINEDEBUG"
@@ -221,20 +331,29 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
         .filter_map(|(k, v)| CString::new(format!("{k}={v}")).ok())
         .collect();
     if let Ok(s) = CString::new(format!("WINEPREFIX={prefix_str}")) {
-        env_strings.push(s);
+        tmp.push(s);
     }
     if let Ok(s) = CString::new("WINEDEBUG=-all") {
-        env_strings.push(s);
+        tmp.push(s);
     }
-    // Android 8: hindari futex2/eventfd esync/fsync & menu builder hang
-    if let Ok(s) = CString::new("WINEESYNC=0") { env_strings.push(s); }
-    if let Ok(s) = CString::new("WINEFSYNC=0") { env_strings.push(s); }
-    if let Ok(s) = CString::new("WINEDLLOVERRIDES=winemenubuilder.exe=d") { env_strings.push(s); }
+    if let Ok(s) = CString::new("WINEESYNC=0") {
+        tmp.push(s);
+    }
+    if let Ok(s) = CString::new("WINEFSYNC=0") {
+        tmp.push(s);
+    }
+    if let Ok(s) = CString::new("WINEDLLOVERRIDES=winemenubuilder.exe=d") {
+        tmp.push(s);
+    }
     if !has_tmpdir {
-        if let Ok(s) = CString::new(format!("TMPDIR={fallback_tmp}")) { env_strings.push(s); }
+        if let Ok(s) = CString::new(format!("TMPDIR={fallback_tmp}")) {
+            tmp.push(s);
+        }
     }
     if !has_home {
-        if let Ok(s) = CString::new(format!("HOME={prefix_str}")) { env_strings.push(s); }
+        if let Ok(s) = CString::new(format!("HOME={prefix_str}")) {
+            tmp.push(s);
+        }
     }
     // BH-33: kandidat tata letak runtime di filesDir/wine. Loader Wine mencari
     // ntdll.so di beberapa pola (bin, loader, dlls/ntdll, lib/wine/<arch>);
@@ -243,8 +362,7 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     let mut rt_paths: Vec<String> = Vec::new();
     if let Some(ref wd) = wine_dir {
         rt_paths.push(wd.clone());
-        for rel in ["lib/wine/aarch64-unix", "lib/wine/aarch64-windows",
-                    "../bin", "../loader", "../dlls/ntdll"] {
+        for rel in ["lib/wine/aarch64-unix", "lib/wine/aarch64-windows", "../bin", "../loader", "../dlls/ntdll"] {
             let cand = std::path::Path::new(wd).join(rel);
             if cand.exists() {
                 rt_paths.push(cand.to_string_lossy().into_owned());
@@ -277,25 +395,26 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     }
     let ld_val = ld_parts.join(":");
     if !ld_val.is_empty() {
-        if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) { env_strings.push(s); }
+        if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) {
+            tmp.push(s);
+        }
     }
-    // Wiring runtime Wine (BH-22/BH-32/BH-33): wineserver berdampingan dengan loader
-    // atau di filesDir/wine/bin; WINEDLLPATH mencakup semua pola arsitektur.
+    // BH-22/BH-32/BH-33: wineserver berdampingan dengan loader atau di filesDir/wine/bin;
+    // WINEDLLPATH mencakup semua pola arsitektur.
     if let Some(ref wd) = wine_dir {
         let ws = std::path::Path::new(wd).join("libwineserver.so");
         if ws.exists() && std::env::var_os("WINESERVER").is_none() {
             if let Ok(s) = CString::new(format!("WINESERVER={}", ws.to_string_lossy())) {
-                env_strings.push(s);
+                tmp.push(s);
             }
         }
     }
     if std::env::var_os("WINESERVER").is_none() && !prefix_str.is_empty() {
-        for rel in ["wine/bin/wineserver", "wine/libwineserver.so",
-                    "wine/aarch64-unix/libwineserver.so"] {
+        for rel in ["wine/bin/wineserver", "wine/libwineserver.so", "wine/aarch64-unix/libwineserver.so"] {
             let cand = std::path::Path::new(&prefix_str).join("..").join(rel);
             if cand.exists() {
                 if let Ok(s) = CString::new(format!("WINESERVER={}", cand.to_string_lossy())) {
-                    env_strings.push(s);
+                    tmp.push(s);
                 }
                 break;
             }
@@ -304,66 +423,261 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     if std::env::var_os("WINEDLLPATH").is_none() && !rt_paths.is_empty() {
         let merged = rt_paths.join(":");
         if let Ok(s) = CString::new(format!("WINEDLLPATH={merged}")) {
+            tmp.push(s);
+        }
+    }
+    env_strings.append(&mut tmp);
+}
+
+fn build_box64_env(
+    env_strings: &mut Vec<std::ffi::CString>,
+    bin_c: &std::ffi::CString,
+    prefix_c: &std::ffi::CString,
+    workdir_c: &Option<std::ffi::CString>,
+) {
+    use std::ffi::CString;
+
+    for (k, v) in std::env::vars() {
+        if k.starts_with("WINE") || k == "LD_LIBRARY_PATH" || k == "WINEDLLOVERRIDES" || k == "PATH" {
+            continue;
+        }
+        if let Ok(s) = CString::new(format!("{k}={v}")) {
             env_strings.push(s);
         }
     }
-    let mut envp: Vec<*const c_char> = env_strings.iter().map(|s| s.as_ptr()).collect();
-    envp.push(std::ptr::null());
-
-    let pid = unsafe { libc::fork() };
-    if pid == 0 {
-        // child — murni async-signal-safe (setpgid, chdir, dup2, execve, _exit)
-        unsafe {
-            // Process group terpisah supaya SIGTERM/SIGKILL ikut mematikan wineserver & child .exe
-            libc::setpgid(0, 0);
-            if let Some(wd) = &workdir_c {
-                libc::chdir(wd.as_ptr());
-            }
-            if stdout_fd >= 0 && stderr_fd == libc::STDOUT_FILENO {
-                // Hindari menimpa stderr_fd saat dup2 stdout_fd
-                let saved_err = libc::dup(stderr_fd);
-                if stdout_fd != libc::STDOUT_FILENO {
-                    libc::dup2(stdout_fd, libc::STDOUT_FILENO);
-                }
-                if saved_err >= 0 {
-                    libc::dup2(saved_err, libc::STDERR_FILENO);
-                    libc::close(saved_err);
-                }
-            } else {
-                if stdout_fd >= 0 && stdout_fd != libc::STDOUT_FILENO {
-                    libc::dup2(stdout_fd, libc::STDOUT_FILENO);
-                }
-                if stderr_fd >= 0 && stderr_fd != libc::STDERR_FILENO {
-                    libc::dup2(stderr_fd, libc::STDERR_FILENO);
-                }
-            }
-            libc::execve(wine_c.as_ptr(), argv.as_ptr(), envp.as_ptr());
-            libc::_exit(127);
+    let home = if !prefix_c.to_bytes().is_empty() {
+        prefix_c.to_string_lossy().into_owned()
+    } else {
+        workdir_c.as_ref().map(|c| c.to_string_lossy().into_owned()).unwrap_or_default()
+    };
+    if !home.is_empty() {
+        if let Ok(s) = CString::new(format!("HOME={home}")) {
+            env_strings.push(s);
+        }
+        if let Ok(s) = CString::new(format!("TMPDIR={home}/tmp")) {
+            env_strings.push(s);
         }
     }
-    if pid < 0 {
-        return -1;
-    }
-    ACTIVE_CHILD_PID.store(pid, Ordering::SeqCst);
-    let mut status: i32 = 0;
-    loop {
-        let waited = unsafe { libc::waitpid(pid, &mut status, 0) };
-        if waited >= 0 {
-            break;
-        }
-        if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
-            break;
+    if let Some(wd) = std::path::Path::new(bin_c.to_string_lossy().as_ref()).parent() {
+        if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={}", wd.to_string_lossy())) {
+            env_strings.push(s);
         }
     }
-    ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
-    if libc::WIFEXITED(status) {
-        return libc::WEXITSTATUS(status);
+    if let Ok(s) = CString::new("PATH=/system/bin:/vendor/bin:/system/xbin:/data/local/tmp") {
+        env_strings.push(s);
     }
-    if libc::WIFSIGNALED(status) {
-        return 128 + libc::WTERMSIG(status);
-    }
-    -2
 }
+
+// ---------------- BH-40: diagnostik ELF sebelum fork ----------------
+
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_wineDiagnose(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+) -> jstring {
+    catch_unwind(AssertUnwindSafe(|| {
+        let p = jstring_to_string(&mut env, &path);
+        let report = diagnose_elf(&p);
+        env.new_string(report).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+fn diagnose_elf(path: &str) -> String {
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(e) => return format!("diagnose: metadata gagal untuk {path}: {e}"),
+    };
+    let mut out = format!("diagnose: {path} ({} byte)", meta.len());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let mode = meta.mode();
+        let exec = mode & 0o111 != 0;
+        out.push_str(&format!(" · mode={:o} exec={}", mode & 0o777, exec));
+    }
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(e) => return format!("{out}\nbaca file gagal: {e}"),
+    };
+    if data.len() < 20 {
+        return format!("{out}\nfile terlalu kecil ({} byte) — bukan binary sah", data.len());
+    }
+    if &data[0..4] != b"\x7fELF" {
+        let magic: String = data[0..4].iter().map(|b| format!("{:02x}", b)).collect();
+        return format!(
+            "{out}\nmagic={magic} BUKAN ELF — loader Android menolak exec (ENOEXEC); kemungkinan PE/MZ atau skrip"
+        );
+    }
+    let class = data[4];
+    let endian = data[5];
+    let machine = u16::from_le_bytes([data[18], data[19]]);
+    let mname = match machine {
+        0xB7 => "AArch64",
+        0x3E => "x86_64",
+        0x28 => "ARM32",
+        0xF3 => "RISC-V64",
+        _ => "unknown",
+    };
+    let etype = u16::from_le_bytes([data[16], data[17]]);
+    out.push_str(&format!(
+        "\nmagic=7f454c46 ELF{} endian={} machine={:04X} ({}) type={}",
+        if class == 2 { "64" } else { "32" },
+        endian,
+        machine,
+        mname,
+        etype
+    ));
+    if machine != 0xB7 {
+        out.push_str(" · PERINGATAN: bukan AArch64 — exec di HP arm64 akan gagal");
+    }
+
+    let (phoff, phentsize, phnum) = if class == 2 {
+        let off = u64::from_le_bytes(data[32..40].try_into().unwrap_or([0u8; 8])) as usize;
+        let ents = u16::from_le_bytes(data[54..56].try_into().unwrap_or([0u8; 2])) as usize;
+        let num = u16::from_le_bytes(data[56..58].try_into().unwrap_or([0u8; 2])) as usize;
+        (off, ents, num)
+    } else {
+        let off = u32::from_le_bytes(data[28..32].try_into().unwrap_or([0u8; 4])) as usize;
+        let ents = u16::from_le_bytes(data[42..44].try_into().unwrap_or([0u8; 2])) as usize;
+        let num = u16::from_le_bytes(data[44..46].try_into().unwrap_or([0u8; 2])) as usize;
+        (off, ents, num)
+    };
+    let ph_entry = if class == 2 { 56 } else { 32 };
+    let mut interp: Option<String> = None;
+    let mut dyn_off = 0usize;
+    let mut dyn_sz = 0usize;
+    let mut loads: Vec<(u64, u64, usize)> = Vec::new(); // vaddr, memsz, file offset
+    for i in 0..phnum {
+        let ph = phoff + i * phentsize;
+        if ph + ph_entry > data.len() {
+            break;
+        }
+        let p_type = u32::from_le_bytes(data[ph..ph + 4].try_into().unwrap_or([0u8; 4]));
+        let (p_offset, p_filesz, p_vaddr, p_memsz) = if class == 2 {
+            (
+                u64::from_le_bytes(data[ph + 8..ph + 16].try_into().unwrap_or([0u8; 8])) as usize,
+                u64::from_le_bytes(data[ph + 32..ph + 40].try_into().unwrap_or([0u8; 8])) as usize,
+                u64::from_le_bytes(data[ph + 16..ph + 24].try_into().unwrap_or([0u8; 8])),
+                u64::from_le_bytes(data[ph + 40..ph + 48].try_into().unwrap_or([0u8; 8])),
+            )
+        } else {
+            (
+                u32::from_le_bytes(data[ph + 4..ph + 8].try_into().unwrap_or([0u8; 4])) as usize,
+                u32::from_le_bytes(data[ph + 16..ph + 20].try_into().unwrap_or([0u8; 4])) as usize,
+                u32::from_le_bytes(data[ph + 8..ph + 12].try_into().unwrap_or([0u8; 4])) as u64,
+                u32::from_le_bytes(data[ph + 20..ph + 24].try_into().unwrap_or([0u8; 4])) as u64,
+            )
+        };
+        match p_type {
+            3 => {
+                if p_offset + p_filesz <= data.len() && p_filesz > 0 {
+                    let raw = &data[p_offset..p_offset + p_filesz.min(data.len() - p_offset)];
+                    let s = String::from_utf8_lossy(raw).trim_matches('\0').to_string();
+                    interp = Some(s);
+                }
+            }
+            2 => {
+                dyn_off = p_offset;
+                dyn_sz = p_filesz;
+            }
+            1 => loads.push((p_vaddr, p_memsz, p_offset)),
+            _ => {}
+        }
+    }
+    match &interp {
+        Some(s) => out.push_str(&format!("\ninterp={s}")),
+        None => out.push_str("\ninterp=(tidak ada PT_INTERP) — ELF dinamis tanpa interpreter gagal dijalankan kernel"),
+    }
+
+    let mut needed: Vec<String> = Vec::new();
+    let mut strtab_off: Option<usize> = None;
+    if dyn_off > 0 && dyn_off + dyn_sz <= data.len() {
+        let entsz = if class == 2 { 16usize } else { 8usize };
+        let mut off = dyn_off;
+        while off + entsz <= dyn_off + dyn_sz && off + entsz <= data.len() {
+            let (d_tag, d_val) = if class == 2 {
+                (
+                    i64::from_le_bytes(data[off..off + 8].try_into().unwrap_or([0u8; 8])),
+                    u64::from_le_bytes(data[off + 8..off + 16].try_into().unwrap_or([0u8; 8])),
+                )
+            } else {
+                (
+                    i32::from_le_bytes(data[off..off + 4].try_into().unwrap_or([0u8; 4])) as i64,
+                    u32::from_le_bytes(data[off + 4..off + 8].try_into().unwrap_or([0u8; 4])) as u64,
+                )
+            };
+            if d_tag == 5 {
+                strtab_off = loads
+                    .iter()
+                    .find(|(va, mem, _)| d_val >= *va && d_val < va.saturating_add(*mem))
+                    .map(|(va, _, fo)| fo + (d_val - va) as usize);
+            }
+            if d_tag == 0 {
+                break;
+            }
+            off += entsz;
+        }
+        if let Some(st) = strtab_off {
+            let mut names: Vec<String> = Vec::new();
+            let mut off = dyn_off;
+            while off + entsz <= dyn_off + dyn_sz && off + entsz <= data.len() {
+                let (d_tag, d_val) = if class == 2 {
+                    (
+                        i64::from_le_bytes(data[off..off + 8].try_into().unwrap_or([0u8; 8])),
+                        u64::from_le_bytes(data[off + 8..off + 16].try_into().unwrap_or([0u8; 8])),
+                    )
+                } else {
+                    (
+                        i32::from_le_bytes(data[off..off + 4].try_into().unwrap_or([0u8; 4])) as i64,
+                        u32::from_le_bytes(data[off + 4..off + 8].try_into().unwrap_or([0u8; 4])) as u64,
+                    )
+                };
+                if d_tag == 1 && st + d_val as usize < data.len() {
+                    let start = st + d_val as usize;
+                    let end = data[start..]
+                        .iter()
+                        .position(|b| *b == 0)
+                        .map(|r| start + r)
+                        .unwrap_or(data.len());
+                    names.push(String::from_utf8_lossy(&data[start..end]).into_owned());
+                }
+                if d_tag == 0 {
+                    break;
+                }
+                off += entsz;
+            }
+            needed = names;
+        }
+    }
+    if needed.is_empty() {
+        out.push_str("\nneeded: (tidak ada NEEDED atau strtab tak terpetakan)");
+    } else {
+        let parent = std::path::Path::new(path)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut dirs: Vec<String> = vec![
+            parent.clone(),
+            format!("{parent}/bin"),
+            format!("{parent}/lib/wine/aarch64-unix"),
+            format!("{parent}/aarch64-unix"),
+            format!("{parent}/dlls/ntdll"),
+            "/system/lib64".to_string(),
+            "/vendor/lib64".to_string(),
+        ];
+        if let Some(ld) = std::env::var_os("LD_LIBRARY_PATH") {
+            std::env::split_paths(&ld).for_each(|p| dirs.push(p.to_string_lossy().into_owned()));
+        }
+        for name in &needed {
+            let ok = dirs.iter().any(|d| std::path::Path::new(d).join(name).exists());
+            out.push_str(&format!("\nneeded: {name} = {}", if ok { "OK" } else { "MISSING" }));
+        }
+    }
+    out
+}
+
 
 fn jstring_to_string(env: &mut JNIEnv, s: &JString) -> String {
     env.get_string(s)

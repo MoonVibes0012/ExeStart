@@ -860,6 +860,19 @@ class MainActivity : Activity() {
             )
             val ntdllFound = ntdllCandidates.firstOrNull { it.exists() }
             pushLog("ntdll.so    : ${ntdllFound?.absolutePath ?: "TIDAK ADA di layout staging"}")
+            // BH-40: identitas PE + diagnostik ELF binary sebelum fork — memisahkan
+            // gagal execve (errno) dari binary yang salah format/kurang dependency.
+            val imp = pickers.firstOrNull { it.file == exe }
+            val machine = imp?.ext?.machine ?: 0
+            pushLog("pe machine  : 0x${machine.toString(16).uppercase()} · ${imp?.ext?.archName ?: "unknown"}")
+            if (ExeStartJni.available) {
+                val diag = try {
+                    ExeStartJni.wineDiagnose(activeWineBin.absolutePath)
+                } catch (t: Throwable) {
+                    "(diagnose gagal: ${t.javaClass.simpleName})"
+                }
+                diag.lines().forEach { pushLog(it) }
+            }
             val pOut = android.os.ParcelFileDescriptor.createPipe()
             val pErr = android.os.ParcelFileDescriptor.createPipe()
             synchronized(activePipes) {

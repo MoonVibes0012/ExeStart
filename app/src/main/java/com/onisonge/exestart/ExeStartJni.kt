@@ -16,6 +16,15 @@ object ExeStartJni {
         prefix: String, workDir: String?, stdoutFd: Int, stderrFd: Int
     ): Int
 
+    /** BH-40: diagnostik statis ELF binary Wine sebelum fork (magic/machine/interp/NEEDED). */
+    external fun wineDiagnose(path: String): String
+
+    /** BH-42: fallback Box64 langsung untuk PE x86/x86_64 saat Wine gagal. */
+    external fun execBox64(
+        boxPath: String, exePath: String, args: Array<String>,
+        workDir: String?, stdoutFd: Int, stderrFd: Int
+    ): Int
+
     /** Ukuran file rekursif (byte) dari Rust; batas kedalaman mengikuti pemakai. -1 bila native gagal. */
     external fun directorySizeBytes(path: String, maxDepth: Int): Long
 
