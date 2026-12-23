@@ -28,10 +28,10 @@ android {
         applicationId = "com.onisonge.exestart"
         minSdk = 26
         targetSdk = 35
-        // BH-44: 3 -> 4 agar marker .synced (BH-34) mengekstrak ulang aset Wine
-        // layout BH-41/BH-43 di HP yang sudah menginstal APK sebelumnya.
-        versionCode = 4
-        versionName = "0.2.2-beta.1"
+        // BH-62: 4 -> 5 agar guard storage/private workdir aktif dan marker
+        // ekstraksi aset tidak memakai layout lama dari instalasi sebelumnya.
+        versionCode = 5
+        versionName = "0.2.2-beta.2"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

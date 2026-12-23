@@ -87,6 +87,9 @@ class WinePrefixMgr(private val context: Context) {
         File(prefixDir, "drive_c/windows/temp").mkdirs()
         // BH-55: Box64 memakai HOME/TMPDIR prefix; folder ini harus ada sejak awal.
         File(prefixDir, "tmp").mkdirs()
+        // BH-62: lokasi XDG/cache dipaksa ke prefix privat agar tidak keluar app.
+        File(prefixDir, "cache").mkdirs()
+        File(prefixDir, "xdg-data").mkdirs()
         return prefixDir
     }
 
@@ -114,6 +117,9 @@ class WinePrefixMgr(private val context: Context) {
         listOf(
             File(prefixDir, "tmp"),
             File(prefixDir, "drive_c/windows/temp"),
+            File(prefixDir, "cache"),
+            File(prefixDir, ".cache"),
+            File(prefixDir, "xdg-data"),
             File(context.filesDir, "work"),
             context.cacheDir,
         ).forEach { root ->

@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.StatFs
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -234,10 +235,17 @@ class MainActivity : Activity() {
     private fun appPrivateStorageBytes(): Long {
         var total = 0L
         listOf(filesDir, cacheDir).forEach { dir ->
-            total += runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 4) }
+            total += runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }
                 .getOrDefault(0L)
         }
         return total
+    }
+
+    /** BH-62: ruang kosong di partisi private app; -1 jika StatFs gagal. */
+    private fun availableAppBytes(): Long = try {
+        StatFs(filesDir.absolutePath).availableBytes
+    } catch (_: Throwable) {
+        -1L
     }
 
     // ---------- PANEL 1 & 4: HOME (list / empty) ----------
@@ -478,15 +486,20 @@ class MainActivity : Activity() {
         col.addView(argsInput, rowMargin(0))
 
         // WORKING DIRECTORY
+        // BH-62: folder kerja dikunci di private app; tidak memakai Downloads/sdcard.
+        val safeWorkDir = prefixMgr.privateWorkDir(exe)
         col.addView(header("WORKING DIRECTORY"))
-        val workDirInput = inputBox(initial = exe.parent ?: "")
+        val workDirInput = inputBox(initial = safeWorkDir.absolutePath)
+        workDirInput.isEnabled = false
+        workDirInput.alpha = 0.65f
         val workRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         workRow.addView(workDirInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         workRow.addView(Space(this), LinearLayout.LayoutParams(dip(8), 1))
-        workRow.addView(outlineButton("Reset", txt, 12f) {
-            workDirInput.setText(exe.parent ?: "")
-        }.apply { minimumHeight = dip(42) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        workRow.addView(TextView(this).apply {
+            text = "private · anti-trace"
+            setTextColor(okColor); typeface = mono; textSize = 10f
+            setPadding(dip(4), 0, 0, 0)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         col.addView(workRow, rowMargin(0))
 
         // PREFIX segmented
@@ -625,7 +638,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.32f))
         bar.addView(Space(this), LinearLayout.LayoutParams(dip(10), 1))
         val startBtn = filledButton("Start") {
-            if (!hardBlock) launch(exe, argsInput.text.toString(), workDirInput.text.toString().trim().ifEmpty { exe.parent })
+            if (!hardBlock) launch(exe, argsInput.text.toString())
         }
         if (hardBlock) {
             startBtn.isEnabled = false
@@ -665,16 +678,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun launch(exe: File, argLine: String, customWorkDir: String? = null) {
+    private fun launch(exe: File, argLine: String) {
         currentScreen = "running"
         val prefix = prefixMgr.ensurePrefix()
         prefixMgr.cleanVolatileRuntime()
         val wineBin = prefixMgr.wineBinary()
         val box64Bin = prefixMgr.box64Binary()
-        // BH-59: default workdir privat di filesDir; cegah trace/dump/Wine
-        // menulis ke folder sumber (mis. Downloads) dan membengkakkan storage.
-        val workDir: File = customWorkDir?.let { File(it).apply { mkdirs() } }
-            ?: prefixMgr.privateWorkDir(exe)
+        // BH-62: folder kerja selalu privat app; folder sumber/Downloads tidak
+        // dipakai sebagai CWD karena exe/emulator dapat menulis trace/cache ke sana.
+        val workDir: File = prefixMgr.privateWorkDir(exe)
         var diskBaselineBytes = 0L
         running = true
         screen.removeAllViews()
@@ -843,6 +855,28 @@ class MainActivity : Activity() {
             return
         }
 
+        // BH-62: batalkan fork bila partisi private app kurang dari 1 GiB kosong.
+        // Aset Wine/Box64 saja sudah besar; mencegah HP penuh saat uji coba.
+        val freeBytes = availableAppBytes()
+        pushLog("free app storage: ${if (freeBytes >= 0L) "${freeBytes / 1_048_576} MB" else "tidak terbaca"} (minimum aman 1024 MB)")
+        if (freeBytes >= 0L && freeBytes < 1_073_741_824L) {
+            running = false
+            dot.setTextColor(err)
+            statusInfo.text = "stopped · storage guard"
+            stopBtn.isEnabled = true
+            stopBtn.alpha = 1f
+            stopBtn.text = "Kembali"
+            pushLog("STORAGE GUARD: hanya ${freeBytes / 1_048_576} MB kosong — proses dibatalkan sebelum fork().")
+            showErrorToast("Ruang kosong kurang dari 1 GB") {
+                showErrorModal(
+                    "Storage guard · run dibatalkan",
+                    "ExeStart butuh setidaknya 1 GB ruang kosong di partisi aplikasi agar aset Wine/Box64 dan artefak sementara tidak memenuhi penyimpanan.\n\nKosongkan sebagian ruang, lalu coba lagi. Folder kerja yang tidak berada di Downloads juga sudah dipakai otomatis.",
+                    primaryLabel = "Tutup"
+                )
+            }
+            return
+        }
+
         // Timer elapsed + PID live + penjaga pertumbuhan disk (BH-59)
         timerJob = scope.launch {
             while (running) {
@@ -856,6 +890,15 @@ class MainActivity : Activity() {
                     val growth = nowBytes - diskBaselineBytes
                     if (growth > 262_144_000L) {
                         pushLog("DISK GUARD: tumbuh ${growth / 1_048_576} MB (>250 MB saat run) — proses dihentikan")
+                        listOf(
+                            "work" to workDir,
+                            "prefix" to prefix,
+                            "cache" to cacheDir,
+                            "files" to filesDir,
+                        ).forEach { (label, dir) ->
+                            val bytes = runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }.getOrDefault(0L)
+                            pushLog("  $label: ${bytes / 1_048_576} MB")
+                        }
                         stopActiveProcess()
                         break
                     }
@@ -890,6 +933,15 @@ class MainActivity : Activity() {
             // sehingga hanya pertumbuhan saat exe berjalan yang diawasi guard.
             diskBaselineBytes = appPrivateStorageBytes()
             pushLog("disk baseline: ${diskBaselineBytes / 1_048_576} MB (files+cache, guard stop > +250 MB)")
+            listOf(
+                "wine" to File(runtimeDir),
+                "prefix" to prefix,
+                "work" to File(filesDir, "work"),
+                "cache" to cacheDir,
+            ).forEach { (label, dir) ->
+                val bytes = runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }.getOrDefault(0L)
+                pushLog("  baseline $label: ${bytes / 1_048_576} MB")
+            }
             val ntdllCandidates = listOf(
                 File(runtimeDir, "ntdll.so"),
                 File(runtimeDir, "bin/ntdll.so"),
@@ -1012,6 +1064,10 @@ class MainActivity : Activity() {
                     else showErrorToast(if (boxHandled) "Box64 keluar dengan exit $rc" else "Proses keluar dengan exit $rc")
                 }
                 pushLog("[ExeStart] selesai (exit $rc)")
+                withContext(Dispatchers.IO) {
+                    prefixMgr.cleanVolatileRuntime()
+                    pushLog("cleanup volatile: work/temp/cache/trace/core dibersihkan")
+                }
             }
         }
     }

@@ -341,8 +341,6 @@ fn build_wine_env(
         .parent()
         .map(|p| p.to_string_lossy().into_owned());
     let fallback_tmp = format!("{prefix_str}/drive_c/windows/temp");
-    let has_tmpdir = std::env::var_os("TMPDIR").is_some();
-    let has_home = std::env::var_os("HOME").is_some();
     let prev_ld = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
 
     let mut tmp: Vec<CString> = std::env::vars()
@@ -353,6 +351,13 @@ fn build_wine_env(
                 && k != "WINEFSYNC"
                 && k != "WINEDLLOVERRIDES"
                 && k != "LD_LIBRARY_PATH"
+                && k != "TMPDIR"
+                && k != "TEMP"
+                && k != "TMP"
+                && !k.starts_with("XDG_")
+                // BH-62: environment emulator tidak boleh ikut membuka trace/log di luar prefix.
+                && !k.starts_with("BOX64")
+                && !k.starts_with("BOX86")
         })
         .filter_map(|(k, v)| CString::new(format!("{k}={v}")).ok())
         .collect();
@@ -371,14 +376,22 @@ fn build_wine_env(
     if let Ok(s) = CString::new("WINEDLLOVERRIDES=winemenubuilder.exe=d") {
         tmp.push(s);
     }
-    if !has_tmpdir {
-        if let Ok(s) = CString::new(format!("TMPDIR={fallback_tmp}")) {
-            tmp.push(s);
-        }
-    }
-    if !has_home {
+    // BH-62: HOME dan semua variabel temp dipaksa ke prefix privat; jangan
+    // mewarisi HOME/TMPDIR dari launcher atau shell yang bisa menulis ke sdcard.
+    if !prefix_str.is_empty() {
         if let Ok(s) = CString::new(format!("HOME={prefix_str}")) {
             tmp.push(s);
+        }
+        for (key, value) in [
+            ("TMPDIR", fallback_tmp.clone()),
+            ("TEMP", fallback_tmp.clone()),
+            ("TMP", fallback_tmp),
+            ("XDG_CACHE_HOME", format!("{prefix_str}/cache")),
+            ("XDG_DATA_HOME", format!("{prefix_str}/xdg-data")),
+        ] {
+            if let Ok(s) = CString::new(format!("{key}={value}")) {
+                tmp.push(s);
+            }
         }
     }
     // BH-33: kandidat tata letak runtime di filesDir/wine. Loader Wine mencari
@@ -464,17 +477,20 @@ fn build_box64_env(
     use std::ffi::CString;
 
     for (k, v) in std::env::vars() {
-        if k.starts_with("WINE")
+        // BH-62: semua env emulator/Wine dan semua lokasi temp luar dibuang.
+        // Jangan mewarisi BOX64_*/BOX86_* apa pun; trace/dynrec-log dapat
+        // tumbuh tak terbatas saat emulasi jalan dan diatur ulang di bawah ini.
+        let blocked = k.starts_with("BOX64")
+            || k.starts_with("BOX86")
+            || k.starts_with("WINE")
             || k == "LD_LIBRARY_PATH"
             || k == "WINEDLLOVERRIDES"
             || k == "PATH"
-            // BH-59: jangan pernah mewarisi trace/log Box64; file trace dapat
-            // tumbuh tak terbatas saat emulasi jalan. Debug di luar APK ini.
-            || k == "BOX64_TRACE_FILE"
-            || k == "BOX64_LOG"
-            || k == "BOX64_DYNAREC_LOG"
-            || k == "BOX86_TRACE_FILE"
-        {
+            || k == "TMPDIR"
+            || k == "TEMP"
+            || k == "TMP"
+            || k.starts_with("XDG_");
+        if blocked {
             continue;
         }
         if let Ok(s) = CString::new(format!("{k}={v}")) {
@@ -494,10 +510,33 @@ fn build_box64_env(
         workdir_c.as_ref().map(|c| c.to_string_lossy().into_owned()).unwrap_or_default()
     };
     if !home.is_empty() {
-        if let Ok(s) = CString::new(format!("HOME={home}")) {
-            env_strings.push(s);
+        let tmp_dir = format!("{home}/tmp");
+        let cache_dir = format!("{home}/cache");
+        for (key, value) in [
+            ("HOME", home.clone()),
+            ("TMPDIR", tmp_dir.clone()),
+            ("TEMP", tmp_dir.clone()),
+            ("TMP", tmp_dir),
+            ("XDG_CACHE_HOME", cache_dir),
+            ("XDG_DATA_HOME", format!("{home}/xdg-data")),
+        ] {
+            if let Ok(s) = CString::new(format!("{key}={value}")) {
+                env_strings.push(s);
+            }
         }
-        if let Ok(s) = CString::new(format!("TMPDIR={home}/tmp")) {
+    }
+    // BH-62: DynaCache Box64 bisa menulis puluhan ratusan MB hingga 2 GB ke
+    // ~/.cache/box64. Untuk hello.exe bukan game; matikan disk cache dan batasi
+    // folder bila binary lama tetap membaca pengaturan default.
+    for (key, value) in [
+        ("BOX64_DYNACACHE", "0"),
+        ("BOX64_DYNACACHE_LIMIT", "32"),
+        ("BOX64_DYNAREC_DUMP", "0"),
+        ("BOX64_DUMP", "0"),
+        ("BOX64_TRACE", "0"),
+        ("BOX64_TRACE_INIT", "0"),
+    ] {
+        if let Ok(s) = CString::new(format!("{key}={value}")) {
             env_strings.push(s);
         }
     }
