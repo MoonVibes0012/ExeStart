@@ -576,14 +576,14 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         val advToggle = TextView(this).apply {
-            text = "▸ WINE_DEBUG=-all · RAM budget: auto"
+            text = "▸ WINEDEBUG=err+warn · RAM budget: auto"
             setTextColor(txt); typeface = mono; textSize = 11f
             background = boxBg(surf, brd)
             setPadding(dip(12), dip(10), dip(12), dip(10))
             setOnClickListener {
                 advOpen = !advOpen
                 advDetail.visibility = if (advOpen) View.VISIBLE else View.GONE
-                text = (if (advOpen) "▾ " else "▸ ") + "WINE_DEBUG=-all · RAM budget: auto"
+                text = (if (advOpen) "▾ " else "▸ ") + "WINEDEBUG=err+warn · RAM budget: auto"
             }
         }
         col.addView(advToggle, rowMargin(0))

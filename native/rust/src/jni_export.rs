@@ -259,6 +259,11 @@ fn spawn_program(
         // child — murni async-signal-safe (setpgid, chdir, dup2, execve, _exit)
         unsafe {
             libc::setpgid(0, 0);
+            // BH-73: JVM Android biasanya mengabaikan SIGPIPE; penanganan
+            // ignored mewaris ke execve, sehingga tulisan ke pipe tertutup
+            // menghasilkan EPIPE alih-alih SIGPIPE dan bisa membingungkan
+            // emulator. Kembalikan ke default sebelum execve.
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
             if let Some(wd) = &workdir_c {
                 // BH-70: catat errno bila chdir ke workdir privat gagal (mis. dir
                 // belum dibuat); execve tetap dicoba dengan CWD warisan.
@@ -389,7 +394,10 @@ fn build_wine_env(
     if let Ok(s) = CString::new(format!("WINEPREFIX={prefix_str}")) {
         tmp.push(s);
     }
-    if let Ok(s) = CString::new("WINEDEBUG=-all") {
+    if let Ok(s) = CString::new("WINEDEBUG=err+warn") {
+        // BH-73: dulu `-all` mematikan seluruh pesan Wine termasuk `err:module`
+        // DLL hilang yang menjadi petunjuk utama di HP. fixme/trace tetap mati;
+        // hanya error+warning yang diteruskan ke pipe log (bukan disk).
         tmp.push(s);
     }
     if let Ok(s) = CString::new("WINEESYNC=0") {
