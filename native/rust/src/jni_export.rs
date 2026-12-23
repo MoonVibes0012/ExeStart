@@ -341,7 +341,6 @@ fn build_wine_env(
         .parent()
         .map(|p| p.to_string_lossy().into_owned());
     let fallback_tmp = format!("{prefix_str}/drive_c/windows/temp");
-    let prev_ld = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
 
     let mut tmp: Vec<CString> = std::env::vars()
         .filter(|(k, _)| {
@@ -350,14 +349,20 @@ fn build_wine_env(
                 && k != "WINEESYNC"
                 && k != "WINEFSYNC"
                 && k != "WINEDLLOVERRIDES"
-                && k != "LD_LIBRARY_PATH"
                 && k != "TMPDIR"
                 && k != "TEMP"
                 && k != "TMP"
+                && k != "HOME"
                 && !k.starts_with("XDG_")
-                // BH-62: environment emulator tidak boleh ikut membuka trace/log di luar prefix.
+                && !k.starts_with("LD_") // BH-65: jangan warisi LD_PRELOAD/LD_LIBRARY_PATH host
+                // BH-62/BH-65: environment emulator tidak boleh ikut menulis trace/log
+                // di luar prefix; socket/display host juga tidak diwariskan ke Wine.
                 && !k.starts_with("BOX64")
                 && !k.starts_with("BOX86")
+                && !k.starts_with("BOX32")
+                && !k.starts_with("DBUS_")
+                && !k.starts_with("WAYLAND_")
+                && k != "DISPLAY"
         })
         .filter_map(|(k, v)| CString::new(format!("{k}={v}")).ok())
         .collect();
@@ -428,11 +433,9 @@ fn build_wine_env(
     let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     rt_paths.retain(|p| seen.insert(p.clone()));
 
-    let mut ld_parts = rt_paths.clone();
-    if !prev_ld.is_empty() {
-        ld_parts.push(prev_ld.clone());
-    }
-    let ld_val = ld_parts.join(":");
+    // BH-65: LD_LIBRARY_PATH hanya dari layout runtime privat; warisan host
+    // (libc/vendor lama) bisa membuat loader memilih .so salah (ELIBBAD/abort).
+    let ld_val = rt_paths.join(":");
     if !ld_val.is_empty() {
         if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) {
             tmp.push(s);
@@ -477,15 +480,22 @@ fn build_box64_env(
     use std::ffi::CString;
 
     for (k, v) in std::env::vars() {
-        // BH-62: semua env emulator/Wine dan semua lokasi temp luar dibuang.
-        // Jangan mewarisi BOX64_*/BOX86_* apa pun; trace/dynrec-log dapat
+        // BH-62/BH-65: semua env emulator/Wine dan semua lokasi temp luar dibuang.
+        // Jangan mewarisi BOX64_*/BOX86_*/BOX32_* apa pun; trace/dynrec-log dapat
         // tumbuh tak terbatas saat emulasi jalan dan diatur ulang di bawah ini.
+        // LD_* (termasuk LD_PRELOAD) dan socket/display host juga dibuang agar
+        // proses emulasi tidak memuat .so host atau tersambung ke DBus/Wayland.
         let blocked = k.starts_with("BOX64")
             || k.starts_with("BOX86")
+            || k.starts_with("BOX32")
             || k.starts_with("WINE")
-            || k == "LD_LIBRARY_PATH"
+            || k.starts_with("LD_")
+            || k.starts_with("DBUS_")
+            || k.starts_with("WAYLAND_")
+            || k == "DISPLAY"
             || k == "WINEDLLOVERRIDES"
             || k == "PATH"
+            || k == "HOME"
             || k == "TMPDIR"
             || k == "TEMP"
             || k == "TMP"
@@ -545,7 +555,9 @@ fn build_box64_env(
             env_strings.push(s);
         }
     }
-    if let Ok(s) = CString::new("PATH=/system/bin:/vendor/bin:/system/xbin:/data/local/tmp") {
+    // BH-65: PATH minimal sistem; /data/local/tmp (world-writable, sering
+    // absent di produksi) tidak diwariskan ke proses emulasi.
+    if let Ok(s) = CString::new("PATH=/system/bin:/vendor/bin:/system/xbin") {
         env_strings.push(s);
     }
 }
