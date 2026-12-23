@@ -394,6 +394,11 @@ fn build_wine_env(
     if let Ok(s) = CString::new(format!("WINEPREFIX={prefix_str}")) {
         tmp.push(s);
     }
+    if let Ok(s) = CString::new("WINEARCH=win64") {
+        // BH-74: arsitektur prefix eksplisit win64; pada build arm64ec multi-arch
+        // deteksi otomatis bisa memilih arsitektur salah saat prefix baru dibuat.
+        tmp.push(s);
+    }
     if let Ok(s) = CString::new("WINEDEBUG=err+warn") {
         // BH-73: dulu `-all` mematikan seluruh pesan Wine termasuk `err:module`
         // DLL hilang yang menjadi petunjuk utama di HP. fixme/trace tetap mati;
