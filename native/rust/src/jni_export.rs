@@ -211,8 +211,27 @@ fn spawn_program(
 
     let args_arr = unsafe { JObjectArray::from_raw(args) };
     let argc = env.get_array_length(&args_arr).unwrap_or(0);
+    // BH-54: execve memakai ELF aman dari nativeLibraryDir, tetapi argv[0]
+    // diarahkan ke salinan staging yang bersebelahan ntdll.so. loader/main.c
+    // Wine mencoba dlopen(dirname(argv0)/ntdll.so) setelah /proc/self/exe;
+    // tanpa ini loader dari lib/arm64 tidak menemukan ntdll.so.
+    let argv0 = if mode == RunMode::Wine && !prefix_s.is_empty() {
+        let mut candidate: Option<String> = None;
+        if let Some(root) = std::path::Path::new(&prefix_s).parent() {
+            for rel in ["wine/bin/wine64", "wine/loader/wine", "wine/bin/wine"] {
+                let f = root.join(rel);
+                if f.exists() {
+                    candidate = Some(f.to_string_lossy().into_owned());
+                    break;
+                }
+            }
+        }
+        candidate.unwrap_or_else(|| bin_s.clone())
+    } else {
+        bin_s.clone()
+    };
     let mut arg_strings: Vec<CString> = Vec::with_capacity(argc as usize + 2);
-    arg_strings.push(CString::new(bin_s.clone()).unwrap_or_default());
+    arg_strings.push(CString::new(argv0).unwrap_or_default());
     arg_strings.push(CString::new(exe_s).unwrap_or_default());
     for i in 0..argc {
         if let Ok(o) = env.get_object_array_element(&args_arr, i) {
