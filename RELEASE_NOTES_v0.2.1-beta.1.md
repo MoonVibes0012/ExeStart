@@ -3,7 +3,7 @@
 **Status:** Pre-release / uji coba perangkat, bukan rilis produksi.
 **Arsitektur:** `arm64-v8a`; minimum Android 8.0 (API 26).
 **Build:** APK debug hasil GitHub Actions; Wine/Box64 native eksperimen dikemas dari aset CI.
-**Referensi build APK:** commit `1819230e039dec072e250f2d44d997763a392115`; CI run `51246655097` (Unit tests, Hangover/Wine + Box64, dan APK debug beres).
+**Referensi build APK:** commit `be3ad40ddfd7e2b0e78fae202152447170b9fe30`; CI run `51250512597` (Unit tests, Hangover/Wine + Box64, dan APK debug beres).
 
 ## Ringkasan
 
