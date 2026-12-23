@@ -48,7 +48,8 @@ class WinePrefixMgr(private val context: Context) {
         return fallback
     }
 
-    /** BH-41: Box64 juga divalidasi ELF AArch64; staged `bin/box64` diprioritaskan. */
+    /** BH-41: Box64 juga divalidasi ELF AArch64; staged `bin/box64` diprioritaskan.
+     *  BH-69: tanpa kandidat valid → null (bukan file rusak yang akan diexecve 127). */
     fun box64Binary(): File? {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val staged = File(runtimeDir, "bin/box64")
@@ -63,10 +64,14 @@ class WinePrefixMgr(private val context: Context) {
             try { it.setExecutable(true, true) } catch (_: Exception) {}
             return it
         }
-        return candidates.firstOrNull { it.exists() }
+        return null
     }
 
-    /** ELF64 AArch64 magic + e_machine (offset 18). Bukan ELF → false. */
+    /** BH-69: preflight membatalkan fork hanya saat tidak ada satupun runtime ELF valid. */
+    fun hasValidRuntime(): Boolean =
+        isValidElfAarch64(wineBinary()) || box64Binary() != null
+
+    /** ELF64 little-endian AArch64 magic + e_machine (offset 18). Bukan ELF → false. */
     private fun isValidElfAarch64(f: File): Boolean {
         if (!f.isFile || f.length() < 20) return false
         return try {
@@ -74,7 +79,8 @@ class WinePrefixMgr(private val context: Context) {
                 val b = ByteArray(20)
                 if (s.read(b) != 20) return false
                 b[0] == 0x7f.toByte() && b[1] == 0x45.toByte() && b[2] == 0x4c.toByte() && b[3] == 0x46.toByte() &&
-                    b[4] == 0x02.toByte() && b[18] == 0xb7.toByte() && b[19] == 0x00.toByte()
+                    b[4] == 0x02.toByte() && b[5] == 0x01.toByte() && // ELF64 · little-endian
+                    b[18] == 0xb7.toByte() && b[19] == 0x00.toByte()
             }
         } catch (_: Exception) {
             false
@@ -106,6 +112,9 @@ class WinePrefixMgr(private val context: Context) {
         val safe = exe.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         val dir = File(root, safe.ifBlank { "run" })
         dir.mkdirs()
+        // BH-66: Box64 memakai HOME=workdir saat prefix kosong; TMPDIR/cache/xdg
+        // harus ada sejak awal atau emulator gagal menulis file temp saat start.
+        listOf("tmp", "cache", "xdg-data").forEach { File(dir, it).mkdirs() }
         return dir
     }
 
@@ -155,6 +164,11 @@ class WinePrefixMgr(private val context: Context) {
         val marker = File(runtimeDir, ".synced")
         val expectedVersion = appVersionCode()
         if (!marker.exists() || marker.readText().trim() != expectedVersion) {
+            // BH-68: buang pohon aset staging lama sebelum salin ulang; bila hanya
+            // marker yang basi (APK lama di-overwrite), DLL/.so sisa versi lama
+            // tidak tercampur dengan build baru.
+            File(runtimeDir, "aarch64-unix").deleteRecursively()
+            File(runtimeDir, "aarch64-windows").deleteRecursively()
             copyAssetsDir("wine", runtimeDir)
             marker.writeText(expectedVersion)
         }
@@ -213,7 +227,7 @@ class WinePrefixMgr(private val context: Context) {
             File(appFilesDir, "loader/wine")
         )
         if (wineSource != null) {
-            wineTargets.forEach { copyIfMissing(wineSource, it, overwrite = true) }
+            wineTargets.forEach { copyIfChanged(wineSource, it, executable = true) }
         }
 
         val serverSource = listOf(
@@ -230,7 +244,7 @@ class WinePrefixMgr(private val context: Context) {
             File(appFilesDir, "server/wineserver")
         )
         if (serverSource != null) {
-            serverTargets.forEach { copyIfMissing(serverSource, it, overwrite = true) }
+            serverTargets.forEach { copyIfChanged(serverSource, it, executable = true) }
         }
         (wineTargets + serverTargets)
             .filter { it.exists() }
@@ -246,7 +260,7 @@ class WinePrefixMgr(private val context: Context) {
             unixSource.listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".so") }
                 ?.forEach { so ->
-                    unixTargets.forEach { dest -> copyIfMissing(so, File(dest, so.name)) }
+                    unixTargets.forEach { dest -> copyIfChanged(so, File(dest, so.name)) }
                 }
         }
 
@@ -257,7 +271,7 @@ class WinePrefixMgr(private val context: Context) {
                 val relPath = f.relativeTo(windowsSource).path
                 val dst = File(windowsTarget, relPath)
                 dst.parentFile?.mkdirs()
-                copyIfMissing(f, dst)
+                copyIfChanged(f, dst)
             }
         }
 
@@ -265,7 +279,7 @@ class WinePrefixMgr(private val context: Context) {
         // WINESERVER di Rust: <bin>/libwineserver.so).
         val wsNative = File(nativeDir, "libwineserver.so")
         if (wsNative.isFile) {
-            copyIfMissing(wsNative, File(binDir, "libwineserver.so"), overwrite = true)
+            copyIfChanged(wsNative, File(binDir, "libwineserver.so"), executable = true)
         }
         // BH-42: stage Box64 untuk fallback langsung PE x86/x86_64 saat Wine
         // tidak bisa mengeksekusi arsitektur tersebut.
@@ -275,7 +289,7 @@ class WinePrefixMgr(private val context: Context) {
         ).firstOrNull { it.isFile }
         val boxTargets = listOf(File(binDir, "box64"), File(runtimeDir, "box64"))
         if (boxSource != null) {
-            boxTargets.forEach { copyIfMissing(boxSource, it, overwrite = true) }
+            boxTargets.forEach { copyIfChanged(boxSource, it, executable = true) }
         }
         (boxTargets + listOf(File(binDir, "libwineserver.so")))
             .filter { it.exists() }
@@ -297,12 +311,23 @@ class WinePrefixMgr(private val context: Context) {
         stageReport = report
     }
 
-    private fun copyIfMissing(src: File, dst: File, overwrite: Boolean = false) {
+    /**
+     * BH-68 (optimasi Cycle 3): salin hanya bila berubah. Binary besar (box64
+     * ±20 MB) tidak disalin ulang ke banyak alias pada setiap Start — cukup
+     * bandingkan ukuran; untuk executable wajib magic ELF AArch64 valid di dst.
+     */
+    private fun copyIfChanged(src: File, dst: File, executable: Boolean = false) {
         if (!src.isFile) return
-        if (dst.exists() && !overwrite) return
+        if (dst.exists() && dst.length() == src.length()) {
+            if (!executable || isValidElfAarch64(dst)) {
+                if (executable) try { dst.setExecutable(true, true) } catch (_: Exception) {}
+                return
+            }
+        }
         dst.parentFile?.mkdirs()
         try {
-            src.copyTo(dst, overwrite = overwrite)
+            src.copyTo(dst, overwrite = true)
+            if (executable) dst.setExecutable(true, true)
         } catch (_: Exception) {}
     }
 
