@@ -260,7 +260,23 @@ fn spawn_program(
         unsafe {
             libc::setpgid(0, 0);
             if let Some(wd) = &workdir_c {
-                libc::chdir(wd.as_ptr());
+                // BH-70: catat errno bila chdir ke workdir privat gagal (mis. dir
+                // belum dibuat); execve tetap dicoba dengan CWD warisan.
+                if libc::chdir(wd.as_ptr()) != 0 {
+                    let ce = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                    let mut cbuf = [0u8; 240];
+                    let cn = libc::snprintf(
+                        cbuf.as_mut_ptr() as *mut c_char,
+                        cbuf.len(),
+                        b"chdir(%s) gagal: errno=%d (%s) — lanjut dengan CWD warisan\n\0".as_ptr() as *const c_char,
+                        wd.as_ptr(),
+                        ce,
+                        libc::strerror(ce),
+                    );
+                    if cn > 0 {
+                        libc::write(libc::STDERR_FILENO, cbuf.as_ptr() as *const libc::c_void, cn as usize);
+                    }
+                }
             }
             dup_fds(stdout_fd, stderr_fd);
             libc::execve(bin_c.as_ptr(), argv.as_ptr(), envp.as_ptr());
@@ -325,6 +341,10 @@ unsafe fn dup_fds(stdout_fd: jint, stderr_fd: jint) {
         }
         if stderr_fd >= 0 && stderr_fd != libc::STDERR_FILENO {
             libc::dup2(stderr_fd, libc::STDERR_FILENO);
+        } else if stdout_fd >= 0 {
+            // BH-70: tanpa fd stderr terpisah, arahkan stderr ke stdout aktif
+            // agar pesan errno/BH-40 dan `err:` Wine tidak hilang ke log Android.
+            libc::dup2(libc::STDOUT_FILENO, libc::STDERR_FILENO);
         }
     }
 }
