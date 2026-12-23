@@ -9,45 +9,73 @@ class WinePrefixMgr(private val context: Context) {
     val prefixDir: File get() = File(context.filesDir, "prefix")
     val runtimeDir: File get() = File(context.filesDir, "wine")
 
+    /** BH-41: laporan singkat hasil staging untuk dicetak ke log running. */
+    @Volatile var stageReport: List<String> = emptyList()
+        private set
+
     /**
      * Runtime Wine diisi dari jniLibs (nativeLibraryDir) atau `filesDir/wine`.
      * Mendukung binary WoW64 modern (`wine64` / `libwine64.so`) dan skema lama
      * (`wine` / `libwine.so`).
+     * BH-41: hanya kandidat ELF AArch64 valid yang dipilih; file PE/MZ/simetrik
+     * rusak dilewati agar execve tidak gagal ENOEXEC/EACCES tanpa jejak.
      */
     fun wineBinary(): File {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val stagedBin = File(runtimeDir, "bin/wine64")
-        if (stagedBin.exists()) {
-            try { stagedBin.setExecutable(true, true) } catch (_: Exception) {}
-            return stagedBin
-        }
         val candidates = listOf(
+            stagedBin,
             File(nativeDir, "libwine64.so"),
             File(nativeDir, "libwine.so"),
-            File(runtimeDir, "bin/wine64"),
             File(runtimeDir, "bin/wine"),
-            File(runtimeDir, "wine"),
             File(runtimeDir, "loader/wine"),
+            File(runtimeDir, "wine"),
             File(runtimeDir, "aarch64-unix/wine"),
             File(runtimeDir, "lib/wine/aarch64-unix/wine")
         )
-        val found = candidates.firstOrNull { it.exists() }
-        if (found != null) {
-            if (!found.canExecute()) {
-                try { found.setExecutable(true, true) } catch (_: Exception) {}
-            }
-            return found
+        candidates.firstOrNull { isValidElfAarch64(it) }?.let {
+            try { it.setExecutable(true, true) } catch (_: Exception) {}
+            return it
         }
-        return File(runtimeDir, "bin/wine64")
+        // Fallback: file ada tapi bukan ELF valid — biarkan diagnose JNI yang
+        // menjelaskan penyebab (jangan pilih diam-diam binary rusak).
+        val fallback = candidates.firstOrNull { it.exists() } ?: stagedBin
+        if (!fallback.canExecute()) {
+            try { fallback.setExecutable(true, true) } catch (_: Exception) {}
+        }
+        return fallback
     }
 
+    /** BH-41: Box64 juga divalidasi ELF AArch64; staged `bin/box64` diprioritaskan. */
     fun box64Binary(): File? {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
-        return listOf(
+        val staged = File(runtimeDir, "bin/box64")
+        val candidates = listOf(
+            staged,
             File(nativeDir, "libbox64.so"),
             File(nativeDir, "libbox64-32.so"),
-            File(runtimeDir, "bin/box64")
-        ).firstOrNull { it.exists() }
+            File(runtimeDir, "bin/box64-32")
+        )
+        candidates.firstOrNull { isValidElfAarch64(it) }?.let {
+            try { it.setExecutable(true, true) } catch (_: Exception) {}
+            return it
+        }
+        return candidates.firstOrNull { it.exists() }
+    }
+
+    /** ELF64 AArch64 magic + e_machine (offset 18). Bukan ELF → false. */
+    private fun isValidElfAarch64(f: File): Boolean {
+        if (!f.isFile || f.length() < 20) return false
+        return try {
+            f.inputStream().use { s ->
+                val b = ByteArray(20)
+                if (s.read(b) != 20) return false
+                b[0] == 0x7f.toByte() && b[1] == 0x45.toByte() && b[2] == 0x4c.toByte() && b[3] == 0x46.toByte() &&
+                    b[4] == 0x02.toByte() && b[18] == 0xb7.toByte() && b[19] == 0x00.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun ensurePrefix(): File {
@@ -178,6 +206,41 @@ class WinePrefixMgr(private val context: Context) {
                 copyIfMissing(f, dst)
             }
         }
+
+        // BH-41: alias wineserver bernama libwineserver.so (preferensi env
+        // WINESERVER di Rust: <bin>/libwineserver.so).
+        val wsNative = File(nativeDir, "libwineserver.so")
+        if (wsNative.isFile) {
+            copyIfMissing(wsNative, File(binDir, "libwineserver.so"), overwrite = true)
+        }
+        // BH-42: stage Box64 untuk fallback langsung PE x86/x86_64 saat Wine
+        // tidak bisa mengeksekusi arsitektur tersebut.
+        val boxSource = listOf(
+            File(nativeDir, "libbox64.so"),
+            File(nativeDir, "libbox64-32.so")
+        ).firstOrNull { it.isFile }
+        val boxTargets = listOf(File(binDir, "box64"), File(runtimeDir, "box64"))
+        if (boxSource != null) {
+            boxTargets.forEach { copyIfMissing(boxSource, it, overwrite = true) }
+        }
+        (boxTargets + listOf(File(binDir, "libwineserver.so")))
+            .filter { it.exists() }
+            .forEach { try { it.setExecutable(true, true) } catch (_: Exception) {} }
+
+        // BH-41: verifikasi magic ELF setiap executable; binary rusak/simetrik
+        // kosong tidak lolos diam — laporan dicetak ke log running.
+        val report = mutableListOf<String>()
+        val verify = (wineTargets + serverTargets + boxTargets + listOf(File(binDir, "libwineserver.so")))
+            .distinct()
+        verify.forEach { f ->
+            if (f.exists()) {
+                report.add(
+                    if (isValidElfAarch64(f)) "stage OK   ${f.name} (${f.length()} B, elf-arm64)"
+                    else "stage WARN ${f.name} (${f.length()} B, bukan ELF AArch64)"
+                )
+            }
+        }
+        stageReport = report
     }
 
     private fun copyIfMissing(src: File, dst: File, overwrite: Boolean = false) {

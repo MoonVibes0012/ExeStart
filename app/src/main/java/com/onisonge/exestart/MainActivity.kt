@@ -848,6 +848,7 @@ class MainActivity : Activity() {
                 "(ekstraksi aset Wine gagal: ${t.javaClass.simpleName})"
             }
             pushLog("wine runtime: $runtimeDir")
+            prefixMgr.stageReport.forEach { pushLog(it) }
             // BH-33: setelah staging, binary executable dipilih ulang dari filesDir.
             val activeWineBin = prefixMgr.wineBinary()
             pushLog("wine binary : ${activeWineBin.absolutePath} (exists=${activeWineBin.exists()}, exec=${activeWineBin.canExecute()})")
