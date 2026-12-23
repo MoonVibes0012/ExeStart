@@ -8,7 +8,6 @@
         android:label="ExeStart"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.ExeStart"
-        android:extractNativeLibs="true"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

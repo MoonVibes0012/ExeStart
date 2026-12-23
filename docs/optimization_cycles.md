@@ -50,6 +50,7 @@ Fokus: menjalankan gate di mesin (bukan hanya mengandalkan CI), menutup blocker 
 | `pressedIds()` sekali per frame overlay (BH-95) | = | + | + | Tidak ada pembangun `HashSet` ganda tiap frame render; aman saat multi-touch |
 | `PackageInfoCompat.getLongVersionCode` (BH-96) | + | = | + | Hilang warning deprecated; marker staging tahan versi panjang |
 | Zero-warning `compileDebugKotlin` (BH-93/BH-94) | = | = | + | Redundansi `!!` dan variabel/parameter tak terpakai dibersihkan sebelum bertambah fitur |
+| Manifest native-lib dikelola DSL (BH-97) | = | = | + | `extractNativeLibs` tidak lagi ganda di manifest sumber; merge deterministik lewat `useLegacyPackaging=true` |
 
 ### Catatan ukur Cycle 4
 - Tidak ada benchmark perangkat; keuntungan speed/efficiency berupa penghapusan pekerjaan per-frame dan per-parse, bukan angka mikrodetik.

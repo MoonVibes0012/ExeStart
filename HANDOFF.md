@@ -274,6 +274,7 @@ Efficiency++ : staging idempoten, cleanup saat Stop, tabel statis. Speed+ : hila
 - BH-94: bersihkan warning parser escape + parameter edit-up tak terpakai.
 - BH-95: cache `pressedIds()` sekali per frame di overlay (Cycle 4).
 - BH-96: `PackageInfoCompat.getLongVersionCode` menggantikan `versionCode` deprecated.
+- BH-97: hapus `android:extractNativeLibs` duplikat dari manifest sumber; `packaging.jniLibs.useLegacyPackaging=true` di build.gradle.kts yang mengontrol (manifest final tetap benar).
 
 ## Hasil gate
 - Rust: `cargo test --all-targets` 51/51 PASS; `clippy --all-targets -- -D warnings` bersih.
