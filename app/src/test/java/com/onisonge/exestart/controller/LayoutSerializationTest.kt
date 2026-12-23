@@ -96,4 +96,38 @@ class LayoutSerializationTest {
         assertTrue(fb.containsKey("xbox"))
         assertTrue(fb["xbox"]!!.controls.isNotEmpty())
     }
+
+    // BH-90: parser angka ketat — token rusak tidak boleh diterima sebagai float kacau.
+    @Test fun `strict number parser rejects malformed numeric tokens`() {
+        assertNull(LayoutJson.fromJson(
+            "{\"name\":\"X\",\"controls\":[{\"id\":\"A\",\"type\":\"button\",\"x\":1-2,\"y\":0.5}]}"))
+        assertNull(LayoutJson.fromJson(
+            "{\"name\":\"X\",\"controls\":[{\"id\":\"A\",\"type\":\"button\",\"x\":1.,\"y\":0.5}]}"))
+        assertNull(LayoutJson.fromJson(
+            "{\"name\":\"X\",\"controls\":[{\"id\":\"A\",\"type\":\"button\",\"x\":1e+,\"y\":0.5}]}"))
+        assertNull(LayoutJson.fromJson(
+            "{\"name\":\"X\",\"controls\":[{\"id\":\"A\",\"type\":\"button\",\"x\":,\"y\":0.5}]}"))
+        assertNull(LayoutJson.fromJson(
+            "{\"name\":\"X\",\"controls\":[{\"id\":\"A\",\"type\":\"button\",\"x\":-,\"y\":0.5}]}"))
+        // Nilai valid (bulat, negatif, desimal, eksponen) tetap diterima.
+        val ok = LayoutJson.fromJson(
+            "{\"name\":\"X\",\"controls\":[{\"id\":\"A\",\"type\":\"button\"," +
+                "\"x\":0.25,\"y\":-0.5,\"size\":1.25e0}]}")!!
+        assertEquals(0.25f, ok.controls[0].x, 0.0001f)
+        // y negatif lolos parser lalu dikunci ke batas bawah koord 0.02 oleh fromMap.
+        assertEquals(0.02f, ok.controls[0].y, 0.0001f)
+        assertEquals(1.25f, ok.controls[0].sizeFactor, 0.0001f)
+    }
+
+    // BH-91: hashCode harus mencakup seluruh field equals (termasuk axes IntArray).
+    @Test fun `controlSpec equals and hashCode cover axes array`() {
+        val a = ControlSpec("L", "stick", 0.1f, 0.1f, axes = intArrayOf(0, 1))
+        val b = ControlSpec("L", "stick", 0.1f, 0.1f, axes = intArrayOf(0, 1))
+        val c = ControlSpec("L", "stick", 0.1f, 0.1f, axes = intArrayOf(1, 0))
+        assertEquals(a, b)
+        assertEquals(a.hashCode(), b.hashCode())
+        assertNotEquals(a, c)
+        val set = HashSet<ControlSpec>().apply { add(a); add(b) }
+        assertEquals(1, set.size)
+    }
 }

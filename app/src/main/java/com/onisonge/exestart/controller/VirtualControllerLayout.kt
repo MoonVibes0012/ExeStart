@@ -41,7 +41,10 @@ data class ControlSpec(
         sizeFactor == other.sizeFactor && action == other.action &&
         click == other.click && dir == other.dir && trigger == other.trigger &&
         (axes?.contentEquals(other.axes) ?: (other.axes == null))
-    override fun hashCode(): Int = listOf(id, type, x, y, label, code, action).hashCode()
+    override fun hashCode(): Int = listOf(
+        id, type, x, y, label, code, shape, sizeFactor, action, click, dir, trigger,
+        axes?.contentHashCode()
+    ).hashCode()
 }
 
 data class ControllerLayout(
@@ -279,7 +282,7 @@ class MiniJsonParser(private val text: String) {
                 '"' -> return sb.toString()
                 '\\' -> {
                     if (pos >= text.length) return null
-                    when (val e = text[pos++]) {
+                    when (text[pos++]) {
                         '"' -> sb.append('"'); '\\' -> sb.append('\\'); '/' -> sb.append('/')
                         'n' -> sb.append('\n'); 't' -> sb.append('\t'); 'r' -> sb.append('\r')
                         'b' -> sb.append('\b'); 'f' -> sb.append('\u000c')
@@ -301,15 +304,29 @@ class MiniJsonParser(private val text: String) {
     private fun parseNumber(): Any? {
         skipWs()
         val start = pos
+        // BH-90: angka ketat: optional leading '-', digit, optional '.digit',
+        // optional exponent [eE][+-]?digit. Token seperti "1-2" / "1." / "1e+"
+        // ditolak (null), bukan diterima sebagai float kacau.
         if (peek() == '-') pos++
+        var intDigits = 0
+        while (pos < text.length && text[pos].isDigit()) { pos++; intDigits++ }
         var isFloat = false
-        while (pos < text.length) {
-            val ch = text[pos]
-            if (ch.isDigit()) pos++
-            else if (ch == '.' || ch == 'e' || ch == 'E' || ch == '+' || ch == '-') { isFloat = true; pos++ }
-            else break
+        if (pos < text.length && text[pos] == '.') {
+            isFloat = true
+            pos++
+            var fracDigits = 0
+            while (pos < text.length && text[pos].isDigit()) { pos++; fracDigits++ }
+            if (fracDigits == 0) return null
         }
-        if (pos == start) return null
+        if (pos < text.length && (text[pos] == 'e' || text[pos] == 'E')) {
+            isFloat = true
+            pos++
+            if (pos < text.length && (text[pos] == '+' || text[pos] == '-')) pos++
+            var expDigits = 0
+            while (pos < text.length && text[pos].isDigit()) { pos++; expDigits++ }
+            if (expDigits == 0) return null
+        }
+        if (intDigits == 0) return null
         val s = text.substring(start, pos)
         return if (isFloat) s.toFloatOrNull() else s.toLongOrNull()
     }
