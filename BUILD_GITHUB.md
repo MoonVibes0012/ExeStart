@@ -5,7 +5,7 @@ Semua build rev A dijalankan GitHub Actions (repo ini punya workflow `.github/wo
 ## Cara build
 
 1. Buka **https://github.com/MoonVibes0012/ExeStart/actions** → tab **Workflows** → **android**.
-2. Klik **Run workflow** → branch `main` → **Run workflow**. (Atau cukup push ke `main` — workflow jalan otomatis.)
+2. Klik **Run workflow** → branch `main` → **Run workflow**. (BH-64: tidak ada trigger push otomatis — pipeline hanya jalan manual dari Actions tab.)
 3. Tunggu 3 job selesai:
    - **unit-test** — JVM unit test (±5 menit)
    - **build-hangover** — cross-compile Box64 + Hangover Wine bionic via NDK (run pertama lama; cached untuk run berikutnya; boleh gagal — lihat fallback)

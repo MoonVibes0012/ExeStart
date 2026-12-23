@@ -238,6 +238,9 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 - `BH-71` Stop manual membersihkan volatile di IO segera setelah kill.
 - `BH-72` `versionCode 5→6` / `0.2.2-beta.3` agar marker `.synced` memicu ekstraksi ulang.
 - `BH-73` `WINEDEBUG=err+warn` (DLL hilang terlihat di log HP) + child reset `SIGPIPE=SIG_DFL` sebelum execve (Wine & Box64).
+- `BH-74` `WINEARCH=win64` eksplisit di env Wine; `BH-75` pesan preflight "no valid runtime" akurat.
+- `BH-76` panel ABOUT baca `BuildConfig` dinamis (tidak hardcode versi lama); `BH-77` crate native diselaraskan ke 0.2.2.
+- README ditulis ulang profesional: badge versi terkini, TOC, status jujur, kebijakan build manual dispatch, bagian runtime/storage safety, quality gates, dan roadmap device checklist. `BUILD_GITHUB.md` dikoreksi dari "push otomatis" ke manual Run workflow (BH-64/INC-08).
 
 ## Optimasi Cycle 3 (docs/optimization_cycles.md)
 Compat++ : env lockdown, preflight ELF, workdir temp, prune aset basi.
