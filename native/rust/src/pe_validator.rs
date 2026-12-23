@@ -163,7 +163,7 @@ fn detect_anti_cheat(data: &[u8]) -> bool {
         let rest = &buf[i..];
         if ANTI_CHEAT_NEEDLES.iter().any(|n| {
             rest.len() >= n.len()
-                && rest[..n.len()].eq_ignore_ascii_case(*n)
+                && rest[..n.len()].eq_ignore_ascii_case(n)
         }) {
             return true;
         }

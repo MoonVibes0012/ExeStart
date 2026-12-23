@@ -257,6 +257,9 @@ fn spawn_program(
     let pid = unsafe { libc::fork() };
     if pid == 0 {
         // child — murni async-signal-safe (setpgid, chdir, dup2, execve, _exit)
+        // BH-79: byte-string literal disini disebabkan kebutuhan async-signal-safe
+        // (tidak boleh alokasi CString di child sebelum execve); allow lint manual_c_str.
+        #[allow(clippy::manual_c_str_literals)]
         unsafe {
             libc::setpgid(0, 0);
             // BH-73: JVM Android biasanya mengabaikan SIGPIPE; penanganan
@@ -273,7 +276,7 @@ fn spawn_program(
                     let cn = libc::snprintf(
                         cbuf.as_mut_ptr() as *mut c_char,
                         cbuf.len(),
-                        b"chdir(%s) gagal: errno=%d (%s) — lanjut dengan CWD warisan\n\0".as_ptr() as *const c_char,
+                        b"chdir(%s) gagal: errno=%d (%s) - lanjut dengan CWD warisan\n\0".as_ptr() as *const c_char,
                         wd.as_ptr(),
                         ce,
                         libc::strerror(ce),
