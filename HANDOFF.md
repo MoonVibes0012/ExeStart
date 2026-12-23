@@ -150,6 +150,8 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 - BH-46 `6a9985a`: import `jstring` + kurung cast perbandingan di parser ELF.
 - BH-47 `4910d37`: errno via `std::io::Error` (bionic `__errno` vs glibc `__errno_location`).
 - BH-48 `5fe22f5`: clippy `-D warnings` (`too_many_arguments`, `match_result_ok`) — unit-test job hijau.
+- BH-50 `659b7aa` (Kotlin): preflight hanya keluar bila Wine **dan** Box64 sama-sama tak ada; fallback Box64 bisa jalan di APK no-wine; `rc` mengikuti exit code Box64 (sebelumnya layar menampilkan exit Wine lama saat Box64 gagal).
+- BH-51 `ed39ad9` (Kotlin): kandidat ELF valid diutamakan dari `nativeLibraryDir`; salinan `filesDir` bisa kena mount noexec (`EACCES`), magic valid tidak menjawab izin exec.
 
 ## Yang harus dibaca dari log HP berikutnya
 1. Baris `execve(...) gagal: errno=N (...)` — `EACCES` = SELinux/noexec `filesDir` (langkah lanjut: exec loader dari `nativeLibraryDir`); `ENOENT` = dependency/interpreter hilang; `ENOEXEC` = format binary salah.
