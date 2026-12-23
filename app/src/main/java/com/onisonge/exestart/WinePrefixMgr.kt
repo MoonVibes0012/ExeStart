@@ -23,10 +23,12 @@ class WinePrefixMgr(private val context: Context) {
     fun wineBinary(): File {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val stagedBin = File(runtimeDir, "bin/wine64")
+        // BH-51: utamakan ELF valid di nativeLibraryDir — direktori ini dieksekusi
+        // SELinux/noexec-friendly; salinan di filesDir bisa terkena mount noexec.
         val candidates = listOf(
-            stagedBin,
             File(nativeDir, "libwine64.so"),
             File(nativeDir, "libwine.so"),
+            stagedBin,
             File(runtimeDir, "bin/wine"),
             File(runtimeDir, "loader/wine"),
             File(runtimeDir, "wine"),
@@ -50,10 +52,11 @@ class WinePrefixMgr(private val context: Context) {
     fun box64Binary(): File? {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val staged = File(runtimeDir, "bin/box64")
+        // BH-51: nativeLibraryDir lebih aman dari noexec filesDir; native lebih dulu.
         val candidates = listOf(
-            staged,
             File(nativeDir, "libbox64.so"),
             File(nativeDir, "libbox64-32.so"),
+            staged,
             File(runtimeDir, "bin/box64-32")
         )
         candidates.firstOrNull { isValidElfAarch64(it) }?.let {
