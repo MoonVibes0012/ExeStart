@@ -1,9 +1,10 @@
 name: android
 
 on:
+  # Kebijakan repo: pipeline hanya berjalan manual (workflow_dispatch).
+  # Tidak ada trigger push otomatis — setiap perubahan dikomit dan dipush oleh
+  # agent, tetapi build CI dijalankan eksplisit dari Actions tab.
   workflow_dispatch:
-  push:
-    branches: [main]
 
 concurrency:
   group: android-${{ github.ref }}
