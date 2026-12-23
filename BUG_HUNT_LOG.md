@@ -104,4 +104,5 @@ Toolchain diinstal di mesin agar gate `testDebugUnitTest` bisa dijalankan tanpa 
 - `cargo test --all-targets`: 51 passed (lib 44 + gamepad 4 + PE validator 3), 0 failed; `cargo clippy --all-targets -- -D warnings` bersih.
 - `python3 tests/test_pe_compat.py`: 12 passed, 0 failed.
 - `./gradlew :app:testDebugUnitTest`: 39 passed, 0 failed, 0 skipped; tidak ada warning `compileDebugKotlin`.
-- Gerbang berikutnya yang butuh perangkat/NDK: `assembleDebug` dengan target Rust `aarch64-linux-android`; smoke `.exe` lewat Box64/Wine tetap menunggu uji HP.
+- `:app:assembleDebug` lokal BUILD SUCCESSFUL (tanpa NDK): APK 5.6 MB, aapt badging `versionCode 6 · 0.2.2-beta.3 · minSdk 26 · targetSdk 35`, `apksigner verify` lulus, `controller_presets.json` terkemas; `.so` native Rust tetap dibangun CI (target aarch64-linux-android).
+- Gerbang berikutnya yang butuh perangkat: smoke `.exe` lewat Box64/Wine tetap menunggu uji HP.

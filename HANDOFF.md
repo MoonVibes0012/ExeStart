@@ -280,9 +280,10 @@ Efficiency++ : staging idempoten, cleanup saat Stop, tabel statis. Speed+ : hila
 - Rust: `cargo test --all-targets` 51/51 PASS; `clippy --all-targets -- -D warnings` bersih.
 - PE: `tests/test_pe_compat.py` 12/12 PASS.
 - Kotlin: `:app:testDebugUnitTest` 39/39 PASS (sebelum sesi 37; +2 regresi BH-90/BH-91), tanpa warning `compileDebugKotlin`.
+- APK lokal: `:app:assembleDebug` BUILD SUCCESSFUL tanpa NDK; `app-debug.apk` 5.6 MB, aapt badging `versionCode 6 / versionName 0.2.2-beta.3 / minSdk 26 / targetSdk 35`, `assets/controller_presets.json` ada, `apksigner verify` lulus (debug keystore). NDK tidak diperlukan karena tidak ada blok `externalNativeBuild`; `.so` Rust native dibangun terpisah oleh CI build-apk.
 
 ## Pekerjaan lanjutan (belum dikerjakan)
-1. `assembleDebug` lokal: pasang NDK 27.2.12479018, `rustup target add aarch64-linux-android`, lalu `:app:assembleDebug` untuk verifikasi APK debug penuh (aapt/apksigner dijalankan CI build-apk).
+1. (Opsional) Bangun `.so` Rust `aarch64-linux-android` secara lokal: `rustup target add aarch64-linux-android`, pasang NDK 27.2.12479018, lalu salin `target/aarch64-linux-android/release/libexestart_jni.so` ke `app/src/main/jniLibs/arm64-v8a/` sebelum pengemasan penuh; APK Kotlin/resource sudah terbukti hijau tanpa itu.
 2. Audit sisanya (ringan): `ui/ControllerSettingsScreen.kt`, `ui/ControllerTestScreen.kt`, `compat/*.c` (arsip, tidak dibuild), `tools/check-arm-compat.sh`.
 3. Uji HP: Box64 `hello.exe` stdout + exit 0; Wine arm64/Hangover smoke tetap eksperimen non-fatal; breakdown disk guard saat trip.
 4. Catatan desain yang sengaja dipertahankan: export legacy `stateTransition`/`stopPid` untuk ABI; `LogCapture.attach(Process)` legacy tak dipakai; Wine experiments non-fatal.
