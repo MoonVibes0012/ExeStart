@@ -854,6 +854,13 @@ class MainActivity : Activity() {
             // BH-33: setelah staging, binary executable dipilih ulang dari filesDir.
             val activeWineBin = prefixMgr.wineBinary()
             pushLog("wine binary : ${activeWineBin.absolutePath} (exists=${activeWineBin.exists()}, exec=${activeWineBin.canExecute()})")
+            // BH-53: direktori nativeLibraryDir adalah jalur exec paling aman dari
+            // noexec; rekan wineserver/box64 di situ dicetak agar mudah dibanding.
+            val nativeDir = java.io.File(applicationInfo.nativeLibraryDir)
+            listOf("libwine64.so", "libwine.so", "libwineserver.so", "libbox64.so").forEach { name ->
+                val f = java.io.File(nativeDir, name)
+                if (f.exists()) pushLog("  native/$name : exists=true exec=${f.canExecute()} (${f.length() / 1024} KB)")
+            }
             val ntdllCandidates = listOf(
                 File(runtimeDir, "ntdll.so"),
                 File(runtimeDir, "bin/ntdll.so"),
@@ -863,6 +870,13 @@ class MainActivity : Activity() {
             )
             val ntdllFound = ntdllCandidates.firstOrNull { it.exists() }
             pushLog("ntdll.so    : ${ntdllFound?.absolutePath ?: "TIDAK ADA di layout staging"}")
+            // BH-53: diagnostik ELF juga untuk ntdll.so — binary loader valid saja
+            // tidak menjamin dependency (.so Unix) tersedia saat dlopen.
+            if (ExeStartJni.available && ntdllFound != null) {
+                try {
+                    ExeStartJni.wineDiagnose(ntdllFound.absolutePath).lines().forEach { pushLog(it) }
+                } catch (_: Throwable) {}
+            }
             // BH-40: identitas PE + diagnostik ELF binary sebelum fork — memisahkan
             // gagal execve (errno) dari binary yang salah format/kurang dependency.
             val imp = pickers.firstOrNull { it.file == exe }
@@ -916,6 +930,10 @@ class MainActivity : Activity() {
             var boxHandled = false
             if (rc != 0 && boxBin != null && archX86 && ExeStartJni.available) {
                 pushLog("wine exit $rc — fallback Box64 (${boxBin.name}) untuk PE ${imp?.ext?.archName ?: "x86"}")
+                pushLog("  box64 path: ${boxBin.absolutePath} (exists=${boxBin.exists()}, exec=${boxBin.canExecute()})")
+                if (ExeStartJni.available) {
+                    try { ExeStartJni.wineDiagnose(boxBin.absolutePath).lines().forEach { pushLog(it) } } catch (_: Throwable) {}
+                }
                 val bOut = android.os.ParcelFileDescriptor.createPipe()
                 val bErr = android.os.ParcelFileDescriptor.createPipe()
                 synchronized(activePipes) {
