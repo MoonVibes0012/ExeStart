@@ -166,3 +166,29 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 ## Catatan
 - Push berikutnya membangun Wine dari cache v4 (rebuild penuh); cek `wine-pe-gap.txt` memuat `ntdll __wine_main OK`.
 - Token PAT tetap harus dicabut setelah sesi ini; remote `origin` kembali ke URL tanpa token.
+
+---
+
+# Sesi 2026-12-23 lanjutan: laporan storage >5 GB dalam ±90 detik (BH-59…BH-61)
+
+## Gejala dan fakti biner
+- Fixture repo `tests/fixtures/exe/hello.exe` adalah PE32+ console x86-64 sebesar 498.722 byte; sumber `tests/fixtures/exe/hello.c` hanya:
+  `printf("Hello from Win32!\n"); printf("argv[0]: %s\n", argv[0]); return 0;`
+  Tidak ada payload arsip (`PK\x03\x04` = 0), tidak ada resource `.rsrc`, sehingga executable kecil ini sendiri bukan penulis 5 GB.
+- Penulis yang mungkin saat runtime: workdir di folder sumber/Downloads, env trace Box64 yang diwarisi dari luar, artefak `cacheDir`/prefix/trace/core, dan tidak ada watchdog ukuran. Biner x86_64 ini seharusnya lewat fallback Box64, bukan Wine arm64/Hangover.
+
+## Perbaikan realtime ke `main`
+- BH-59 `c319373`: Rust `build_box64_env` memblok `BOX64_TRACE_FILE`, `BOX64_LOG`, `BOX64_DYNAREC_LOG`, `BOX86_TRACE_FILE`; `BOX64_NOBANNER=1`. Kotlin memakai workdir privat `filesDir/work/<nama-exe>`; membersihkan volatile sebelum run; disk guard menghentikan proses bila `filesDir` tumbuh >250 MB pasca-ekstraksi aset.
+- BH-60 `f34d232`: cleanup volatile juga menyapu `prefix` HOME untuk `box64.trace`, `box64.log`, `wine/wineserver.log`, core dump, `dump.txt`, `.box64`.
+- BH-61 `2104e11` + `fd913f5`: `privateWorkDir()` mengosongkan seluruh root `filesDir/work` sebelum setiap run; cleanup juga membersihkan `cacheDir`; disk guard menjumlah `filesDir` + `cacheDir` dan tetap stop pada >+250 MB.
+
+## Status build
+- Pipeline hijau terakhir: run `51337931040` (`fd913f5`) — Unit tests ✅ · Hangover Wine+Box64 ✅ · APK debug with-wine ✅.
+- Artifact `exestart-debug-apk-with-wine` ID `17666226808` (374.153.641 byte zip); APK final lokal `ExeStart-debug-with-wine-0.2.2-beta.1-arm64-storagefix.apk` (383.277.027 byte, SHA256 `87b8099b40e90a597e315eade34ea844c6482e7a888d2892f5770525c388bc50`).
+- Verifikasi APK: `libbox64.so` 20.087.928 B, `libwine64.so` 20.384 B, `libwineserver.so` 824.296 B, `libexestart_jni.so` 489.160 B, `assets/wine/aarch64-unix/ntdll.so` 580.232 B, 1.384 entri PE Wine; simbol JNI `execWine/execBox64/wineDiagnose/activePid/stopActive/directorySizeBytes` ada.
+
+## Uji wajib di HP (sandbox VM tidak punya Android device)
+1. Uninstall/pastikan install APK storagefix, bukan APK lama yang dihantar sebelum BH-59.
+2. Jalankan `hello.exe` dan salin seluruh log; perhatikan `disk baseline`, `DISK GUARD`, fallback `box64 exit`, dan ukuran Storage di Settings → Apps → ExeStart sesaat sebelum/sesudah.
+3. Bila masih tumbuh, ambil `du -sh filesDir cacheDir prefix work` atau peramban file ke `/data/data/com.onisonge.exestart/`; itu mengidentifikasi penulis sebenarnya (kemungkinan dynrec/cache, Wine prefix bootstrap, atau exe bukan fixture yang berisi installer/payload).
+4. Cabut PAT setelah sesi; jangan pernah commit token ke `.git/config`/file terlacak.
