@@ -115,6 +115,7 @@ class WinePrefixMgr(private val context: Context) {
             File(prefixDir, "tmp"),
             File(prefixDir, "drive_c/windows/temp"),
             File(context.filesDir, "work"),
+            context.cacheDir,
         ).forEach { root ->
             root.listFiles()?.forEach { it.deleteRecursively() }
             root.mkdirs()
@@ -124,6 +125,7 @@ class WinePrefixMgr(private val context: Context) {
             "core", "core.%d", "dump.txt", ".box64",
         ).forEach { name ->
             File(context.filesDir, name).delete()
+            File(context.cacheDir, name).delete()
             File(runtimeDir, name).delete()
             File(prefixDir, name).delete()
         }

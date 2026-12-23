@@ -230,6 +230,16 @@ class MainActivity : Activity() {
         return "${bytes / (1024 * 1024)} MB"
     }
 
+    /** BH-61: gabungkan filesDir + cacheDir; Box64/Wine bisa menulis di cacheDir. */
+    private fun appPrivateStorageBytes(): Long {
+        var total = 0L
+        listOf(filesDir, cacheDir).forEach { dir ->
+            total += runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 4) }
+                .getOrDefault(0L)
+        }
+        return total
+    }
+
     // ---------- PANEL 1 & 4: HOME (list / empty) ----------
     private fun showHome() {
         currentScreen = "home"
@@ -842,7 +852,7 @@ class MainActivity : Activity() {
                 val pidTxt = if (pid > 0) "PID $pid" else "starting"
                 statusInfo.text = "$pidTxt · %02d:%02d".format(mm, ss)
                 if (diskBaselineBytes > 0L) {
-                    val nowBytes = try { ExeStartJni.directorySizeBytes(filesDir.absolutePath, 4) } catch (_: Throwable) { 0L }
+                    val nowBytes = appPrivateStorageBytes()
                     val growth = nowBytes - diskBaselineBytes
                     if (growth > 262_144_000L) {
                         pushLog("DISK GUARD: tumbuh ${growth / 1_048_576} MB (>250 MB saat run) — proses dihentikan")
@@ -878,8 +888,8 @@ class MainActivity : Activity() {
             }
             // BH-59: ukuran dasar diambil SETELAH ekstraksi aset (bukan sebelum),
             // sehingga hanya pertumbuhan saat exe berjalan yang diawasi guard.
-            diskBaselineBytes = try { ExeStartJni.directorySizeBytes(filesDir.absolutePath, 4) } catch (_: Throwable) { 0L }
-            pushLog("disk baseline: ${diskBaselineBytes / 1_048_576} MB (guard stop > +250 MB)")
+            diskBaselineBytes = appPrivateStorageBytes()
+            pushLog("disk baseline: ${diskBaselineBytes / 1_048_576} MB (files+cache, guard stop > +250 MB)")
             val ntdllCandidates = listOf(
                 File(runtimeDir, "ntdll.so"),
                 File(runtimeDir, "bin/ntdll.so"),
