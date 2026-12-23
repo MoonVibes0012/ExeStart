@@ -30,8 +30,10 @@ android {
         targetSdk = 35
         // BH-62: 4 -> 5 agar guard storage/private workdir aktif dan marker
         // ekstraksi aset tidak memakai layout lama dari instalasi sebelumnya.
-        versionCode = 5
-        versionName = "0.2.2-beta.2"
+        // BH-72: 5 -> 6 karena BH-68 mengubah staging (prune aset basi +
+        // salin idempoten); marker .synced (BH-34) harus memicu ekstraksi ulang.
+        versionCode = 6
+        versionName = "0.2.2-beta.3"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
