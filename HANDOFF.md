@@ -252,3 +252,36 @@ Efficiency++ : staging idempoten, cleanup saat Stop, tabel statis. Speed+ : hila
 
 ## Catatan keamanan
 - PAT yang ditempel di pesan awal sebaiknya dicabut (Settings → Developer settings → Tokens) setelah pekerjaan selesai; remote `origin` di repo tetap tanpa token, token hanya dipakai inline saat push dan tidak ada di berkas terlacak.
+
+---
+
+# Sesi 2026-12-24 lanjutan: toolchain lokal + BH-78…BH-96 (Kotlin gate hijau)
+
+## Lingkungan verifikasi yang dibangun
+- Rust `~/.cargo` stable minimal + `clippy` + `rustfmt` (host); cargo test/clippy dijalankan sebelum perubahan Kotlin.
+- Temurin JDK 17 di `/home/user/tools/jdk-17.0.21.1+2` (Java 11 sistem tidak memenuhi AGP 8.5.2).
+- Android SDK `/home/user/tools/android-sdk`: `platforms;android-35`, `build-tools;35.0.0`, licenses diterima; `local.properties` (gitignored) menunjuk ke SDK.
+- Gradle 8.10 diunduh via curl ke `/home/user/tools/gradle-8.10` (wrapper gagal TLS karena CA gateway lokal; root CA proxy diimpor ke truststore JDK 17).
+- `./gradlew :app:testDebugUnitTest` tidak butuh NDK/Rust target Android; `assembleDebug` masih butuh NDK 27.2.12479018 + `aarch64-linux-android` target dan belum dijalankan.
+
+## Perubahan dikomit pada sesi ini
+- BH-78: perbaiki compile error CI Rust (em-dash di dalam byte-string).
+- BH-79: dua clippy `-D warnings` (manual_c_str_literals dengan allow sempit; explicit_auto_deref).
+- BH-90: parser angka JSON ketat (`1-2`, `1.`, `1e+`, `-` ditolak); test regresi Kotlin.
+- BH-91: `ControlSpec.hashCode()` sinkron dengan kontrak `equals` termasuk `axes.contentHashCode()`.
+- BH-92: `buildFeatures.buildConfig=true` (blocker `Unresolved reference: BuildConfig` di `compileDebugKotlin`).
+- BH-93: hapus `!!` redundan setelah smart-cast pada impor file.
+- BH-94: bersihkan warning parser escape + parameter edit-up tak terpakai.
+- BH-95: cache `pressedIds()` sekali per frame di overlay (Cycle 4).
+- BH-96: `PackageInfoCompat.getLongVersionCode` menggantikan `versionCode` deprecated.
+
+## Hasil gate
+- Rust: `cargo test --all-targets` 51/51 PASS; `clippy --all-targets -- -D warnings` bersih.
+- PE: `tests/test_pe_compat.py` 12/12 PASS.
+- Kotlin: `:app:testDebugUnitTest` 39/39 PASS (sebelum sesi 37; +2 regresi BH-90/BH-91), tanpa warning `compileDebugKotlin`.
+
+## Pekerjaan lanjutan (belum dikerjakan)
+1. `assembleDebug` lokal: pasang NDK 27.2.12479018, `rustup target add aarch64-linux-android`, lalu `:app:assembleDebug` untuk verifikasi APK debug penuh (aapt/apksigner dijalankan CI build-apk).
+2. Audit sisanya (ringan): `ui/ControllerSettingsScreen.kt`, `ui/ControllerTestScreen.kt`, `compat/*.c` (arsip, tidak dibuild), `tools/check-arm-compat.sh`.
+3. Uji HP: Box64 `hello.exe` stdout + exit 0; Wine arm64/Hangover smoke tetap eksperimen non-fatal; breakdown disk guard saat trip.
+4. Catatan desain yang sengaja dipertahankan: export legacy `stateTransition`/`stopPid` untuk ABI; `LogCapture.attach(Process)` legacy tak dipakai; Wine experiments non-fatal.

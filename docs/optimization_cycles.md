@@ -38,3 +38,19 @@ Fokus: kebenaran runtime Windows (Wine/Box64/PE), I/O flash, dan memori di peran
 ### Catatan ukur Cycle 3
 - Tidak ada benchmark perangkat baru (sandbox tanpa HP); keuntungan speed/efficiency berupa pengurangan salinan besar tiap run dan alokasi per-parse, bukan angka mikrodetik. Bench jujur ditambah bila ada pengukuran perangkat di iterasi berikutnya.
 - Compat adalah bobot utama Cycle 3: perubahan env/preflight/staging mencegah kegagalan eksekusi (127/ELIBBAD/temp-missing) yang sebelumnya hanya terlihat di log HP.
+
+## Cycle 4 (toolchain lokal + kualitas kompilasi — sesi 2026-12-24 lanjutan)
+Fokus: menjalankan gate di mesin (bukan hanya mengandalkan CI), menutup blocker kompilasi, dan mengurangi pekerjaan render/parser yang tidak perlu.
+
+| Keputusan | Compat | Speed | Efficiency | Catatan |
+|---|---|---|---|---|
+| `buildFeatures.buildConfig=true` (BH-92) | ++ | = | = | Tanpa ini `compileDebugKotlin` gagal di AGP 8; gerbang Kotlin tidak pernah hijau |
+| Parser angka JSON ketat (BH-90) | ++ | = | + | JSON preset rusak ditolak utuh, bukan memakai nilai kacau di layout runtime |
+| `equals/hashCode` konsisten penuh (BH-91) | ++ | = | = | `HashSet`/`Map` kontrol tidak bisa kehilangan entri akibat hashCode beda |
+| `pressedIds()` sekali per frame overlay (BH-95) | = | + | + | Tidak ada pembangun `HashSet` ganda tiap frame render; aman saat multi-touch |
+| `PackageInfoCompat.getLongVersionCode` (BH-96) | + | = | + | Hilang warning deprecated; marker staging tahan versi panjang |
+| Zero-warning `compileDebugKotlin` (BH-93/BH-94) | = | = | + | Redundansi `!!` dan variabel/parameter tak terpakai dibersihkan sebelum bertambah fitur |
+
+### Catatan ukur Cycle 4
+- Tidak ada benchmark perangkat; keuntungan speed/efficiency berupa penghapusan pekerjaan per-frame dan per-parse, bukan angka mikrodetik.
+- Verifikasi objektif yang ada: 51 Rust test + 12 PE Python + 39 JVM Kotlin test hijau, `clippy -D warnings` bersih, dan tidak ada warning Kotlin. Benchmark render overlay di perangkat ditunda sampai smoke Wine/Box64 berjalan.

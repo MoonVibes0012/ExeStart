@@ -5,7 +5,7 @@
 ![platform](https://img.shields.io/badge/platform-Android%208.0%2B%20arm64--v8a-blue)
 ![minSdk](https://img.shields.io/badge/minSdk-26%20%C2%B7%20targetSdk-35-green)
 ![runtime](https://img.shields.io/badge/native-Box64%20packaged%20%C2%B7%20Wine%20experimental-purple)
-![quality](https://img.shields.io/badge/quality-PE%20compat%2012%2F12%20%C2%B7%20clippy%20-D%20warnings-orange)
+![quality](https://img.shields.io/badge/quality-PE%2012%2F12%20%C2%B7%20Rust%2051%20%C2%B7%20Kotlin%2039%20%C2%B7%20clippy%20clean-orange)
 ![license](https://img.shields.io/badge/license-MIT%20%2B%20LGPL--2.1-8a93a4)
 
 **ExeStart runs Windows PE executables on Android without a virtual machine, proot container, chroot, or root access.** The app shell, PE diagnostics, native bridge, and packaging are production-grade debug builds; the Windows user-mode runtime (Box64 today; Wine/Hangover on the experimental track) is assembled in CI from pinned upstream sources.
@@ -206,6 +206,7 @@ Privacy and data-handling details are in [`PRIVACY.md`](PRIVACY.md).
 - `python3 tests/test_pe_compat.py` — 12 PE fixture cases (DOS stub, bad magic, truncated headers, machine detection, anti-cheat scan); must remain green.
 - `cargo test --all-targets` — Rust parser, state machine, gamepad queue, and trainer tests.
 - `cargo clippy --all-targets -- -D warnings` — strict warnings as errors in CI.
+- `./gradlew :app:testDebugUnitTest` — pure-JVM controller layout, mapping, touch-router, and PE-fallback tests (39 cases); no device or NDK required.
 - `bash tools/check-arm-compat.sh <dir>` — every shipped `.so` must be AArch64 ELF with safe `LOAD` alignment and expected `NEEDED` entries.
 - CI `build-apk` verifies the assembled APK with `aapt` and `apksigner`; native experiments that fail do not mark the Box64 APK red.
 
