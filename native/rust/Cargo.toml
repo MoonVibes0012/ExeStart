@@ -1,6 +1,6 @@
 [package]
 name = "exestart_native"
-version = "0.2.0"
+version = "0.2.2"
 edition = "2021"
 description = "ExeStart native core (Rust): PE validator, log parser, state machine, gamepad state, JNI exports"
 license = "LGPL-2.1"

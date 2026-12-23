@@ -1176,8 +1176,10 @@ class MainActivity : Activity() {
 
         col.addView(header("ABOUT"))
         col.addView(TextView(this).apply {
-            text = "ExeStart 0.2.0-revB · minSdk 26 (Android 8)\n" +
-                "Box64 v0.3.8 (pin 81c56d7) · Wine deferred\n" +
+            // BH-76: versi dibaca dari BuildConfig (build.gradle.kts), bukan string
+            // hardcoded yang bisa basi setiap naik versionCode/versionName.
+            text = "ExeStart ${BuildConfig.VERSION_NAME} (versionCode ${BuildConfig.VERSION_CODE}) · minSdk 26 (Android 8)\n" +
+                "Box64 v0.3.8 (pin 81c56d7) · Wine experimental\n" +
                 "docs/WINE_ANDROID8_MIGRATION.md · docs/VIRTUAL_CONTROLLER.md"
             setTextColor(mut); typeface = mono; textSize = 11f
             setPadding(dip(16), 0, dip(16), dip(24))
