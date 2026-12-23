@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use jni::objects::{JByteArray, JClass, JObjectArray, JString, JValue};
-use jni::sys::{jboolean, jint, jintArray, jlong, jlongArray, jobject, jobjectArray};
+use jni::sys::{jboolean, jint, jintArray, jlong, jlongArray, jobject, jobjectArray, jstring};
 use jni::JNIEnv;
 
 use crate::gamepad_state::GamepadState;
@@ -638,7 +638,7 @@ fn diagnose_elf(path: &str) -> String {
                         u32::from_le_bytes(data[off + 4..off + 8].try_into().unwrap_or([0u8; 4])) as u64,
                     )
                 };
-                if d_tag == 1 && st + d_val as usize < data.len() {
+                if d_tag == 1 && (st + d_val as usize) < data.len() {
                     let start = st + d_val as usize;
                     let end = data[start..]
                         .iter()
