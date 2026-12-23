@@ -13,7 +13,8 @@ Rilis beta ini melanjutkan eksperimen Wine/Hangover di Android ARM64, menutup se
 
 ### Wine / Hangover runtime Android
 
-- **BH-35 — alias loader dan wineserver di perangkat.** Setelah `ntdll.so` ditemukan, loader Wine mencari binary pada beberapa tata letak build/instalasi. APK kini menyalin `wine64/wine` ke `bin/`, `loader/`, root, `lib/wine/`, dan `dlls/ntdll/`, serta menyediakan alias `wineserver`, lalu memberinya permission executable.
+- **BH-35 — alias loader dan wineserver di perangkat.** Setelah `ntdll.so` ditemukan, loader Wine mencari binary pada beberapa tata letak build/instalasi. APK kini menyalin `wine64/wine` ke `bin/`, `loader/`, root, `lib/wine/`, `dlls/ntdll/`, dan `aarch64-unix/`, serta menyediakan alias `wineserver`, lalu memberinya permission executable.
+- **BH-38 — diagnostik errno saat exec loader gagal.** Patch build Wine membuat pesan `could not exec the wine loader` menyertakan `errno`; percobaan berikutnya dapat membedakan `ENOENT` (alias path belum ada), `EACCES` (noexec/SELinux pada data dir), atau `ENOEXEC` (format/linker tidak cocok).
 - **BH-34 — sinkronisasi ulang aset saat APK naik versi.** Marker `.synced` kini menyimpan `versionCode`; bila APK di-upgrade, aset Wine diekstrak ulang sehingga DLL/loader baru tidak tertahan oleh marker lama.
 - **BH-33 — tata letak `ntdll.so` sebelum exec loader.** Aset diekstrak ke `filesDir/wine`; `LD_LIBRARY_PATH`, `WINEDLLPATH`, dan `WINESERVER` mencakup beberapa kemungkinan layout, dan log mencatat binary terpilih serta path `ntdll.so`.
 - **BH-32 — runtime extraction dan env path.** `assets/wine` diekstrak ke folder writable `filesDir` sebelum fork; variabel Wine disusun dari runtime Android, bukan dari layout host Linux.
@@ -67,6 +68,7 @@ Rilis beta ini melanjutkan eksperimen Wine/Hangover di Android ARM64, menutup se
 | BH-34 | `33be34e3a9282a38da795306acab800307f89c2d` | Re-ekstraksi saat `versionCode` berubah |
 | BH-35/36 | `c9b28add7d745854c8271b9af82f2476e13fc869` | Alias loader/server + hardening beta |
 | BH-37 | `1819230e039dec072e250f2d44d997763a392115` | Folder-size scan ke Rust JNI |
+| BH-38 | `3db23689b6ca24e3c2b8f515501084fb27bd46c0` | Diagnostik errno loader + alias `aarch64-unix/wine` |
 
 Dokumentasi pendukung eksperimen: `54cfcf518f1bf5af5790a901429d7214a5e16b46`.
 
