@@ -1,18 +1,35 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+val betaKeystoreB64: String? = System.getenv("EXESTART_KEYSTORE_BASE64")
+
 android {
     namespace = "com.onisonge.exestart"
     compileSdk = 35
+
+    signingConfigs {
+        create("beta") {
+            if (!betaKeystoreB64.isNullOrBlank()) {
+                val keystoreFile = File(layout.buildDirectory.asFile.get(), "exestart-beta.jks")
+                keystoreFile.writeBytes(Base64.getDecoder().decode(betaKeystoreB64))
+                storeFile = keystoreFile
+                storePassword = System.getenv().getOrDefault("EXESTART_KEYSTORE_PASSWORD", "android")
+                keyAlias = System.getenv().getOrDefault("EXESTART_KEY_ALIAS", "exestart")
+                keyPassword = System.getenv().getOrDefault("EXESTART_KEY_PASSWORD", "android")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.onisonge.exestart"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-revB"
+        versionCode = 3
+        versionName = "0.2.1-beta.1"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -21,8 +38,18 @@ android {
     // step "Build native (Rust)". CMake legacy dipindah ke native/legacy/ (rev A).
 
     buildTypes {
-        debug { }
+        debug {
+            // Beta trial tetap debuggable agar log Wine/PE dapat dilihat; artifact
+            // rilis bertanda -beta di GitHub Pre-release, bukan produksi Play Store.
+        }
         release {
+            // Tanpa rahasia CI, jatuh ke debug signing supaya APK beta bisa di-sideload.
+            // Dengan EXESTART_KEYSTORE_* di GitHub Secrets, rilis memakai kunci konsisten
+            // yang mengurangi peringatan "unknown developer" Play Protect dibanding debug key.
+            signingConfig = if (betaKeystoreB64.isNullOrBlank())
+                signingConfigs.getByName("debug")
+            else
+                signingConfigs.getByName("beta")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

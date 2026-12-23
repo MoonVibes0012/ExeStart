@@ -26,6 +26,7 @@ class WinePrefixMgr(private val context: Context) {
             File(nativeDir, "libwine.so"),
             File(runtimeDir, "bin/wine64"),
             File(runtimeDir, "bin/wine"),
+            File(runtimeDir, "wine"),
             File(runtimeDir, "loader/wine")
         )
         val found = candidates.firstOrNull { it.exists() }
@@ -92,21 +93,58 @@ class WinePrefixMgr(private val context: Context) {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val binDir = File(runtimeDir, "bin")
         val loaderDir = File(runtimeDir, "loader")
+        val serverDir = File(runtimeDir, "server")
+        val appFilesDir = context.filesDir
         listOf(
-            binDir, loaderDir,
+            binDir, loaderDir, serverDir,
             File(runtimeDir, "dlls/ntdll"),
+            File(runtimeDir, "lib/wine"),
             File(runtimeDir, "lib/wine/aarch64-unix"),
             File(runtimeDir, "lib/wine/aarch64-windows"),
             File(runtimeDir, "arm64"),
-            File(runtimeDir, "lib/arm64")
+            File(runtimeDir, "lib/arm64"),
+            File(appFilesDir, "loader"),
+            File(appFilesDir, "server")
         ).forEach { it.mkdirs() }
 
-        val stagedWine = File(binDir, "wine64")
-        val stagedServer = File(binDir, "wineserver")
-        copyIfMissing(File(nativeDir, "libwine64.so"), stagedWine, overwrite = true)
-        copyIfMissing(File(nativeDir, "libwine64.so"), File(loaderDir, "wine"), overwrite = true)
-        copyIfMissing(File(nativeDir, "libwineserver.so"), stagedServer, overwrite = true)
-        listOf(stagedWine, stagedServer, File(loaderDir, "wine"))
+        // BH-35: ntdll memilih wineloader relatif terhadap lokasinya.
+        // Siapkan beberapa alias nama (wine/wine64) dan pola build-tree/install-tree
+        // agar execv tidak jatuh ke path CI lama yang tidak ada di perangkat.
+        val wineSource = listOf(
+            File(nativeDir, "libwine64.so"),
+            File(nativeDir, "libwine.so"),
+            File(loaderDir, "wine"),
+            File(binDir, "wine64")
+        ).firstOrNull { it.isFile }
+        val wineTargets = listOf(
+            File(binDir, "wine64"),
+            File(binDir, "wine"),
+            File(loaderDir, "wine"),
+            File(runtimeDir, "wine"),
+            File(runtimeDir, "lib/wine/wine"),
+            File(runtimeDir, "dlls/ntdll/wine"),
+            File(appFilesDir, "loader/wine")
+        )
+        if (wineSource != null) {
+            wineTargets.forEach { copyIfMissing(wineSource, it, overwrite = true) }
+        }
+
+        val serverSource = listOf(
+            File(nativeDir, "libwineserver.so"),
+            File(serverDir, "wineserver"),
+            File(binDir, "wineserver")
+        ).firstOrNull { it.isFile }
+        val serverTargets = listOf(
+            File(binDir, "wineserver"),
+            File(serverDir, "wineserver"),
+            File(loaderDir, "wineserver"),
+            File(runtimeDir, "wineserver"),
+            File(appFilesDir, "server/wineserver")
+        )
+        if (serverSource != null) {
+            serverTargets.forEach { copyIfMissing(serverSource, it, overwrite = true) }
+        }
+        (wineTargets + serverTargets)
             .filter { it.exists() }
             .forEach { try { it.setExecutable(true, true) } catch (_: Exception) {} }
 
@@ -115,9 +153,7 @@ class WinePrefixMgr(private val context: Context) {
             val unixTargets = listOf(
                 runtimeDir, binDir, loaderDir,
                 File(runtimeDir, "dlls/ntdll"),
-                File(runtimeDir, "lib/wine/aarch64-unix"),
-                File(runtimeDir, "arm64"),
-                File(runtimeDir, "lib/arm64")
+                File(runtimeDir, "lib/wine/aarch64-unix")
             )
             unixSource.listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".so") }

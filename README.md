@@ -32,6 +32,16 @@ The first hardware run reached the staged Wine loader but failed before `ntdll.s
 
 The run log records the selected binary and the resolved `ntdll.so` path before `fork()`; a missing path must be fixed in `WinePrefixMgr.ensureRuntime()` rather than treated as a build failure. A successful smoke run still requires `wineserver` startup and a launched `.exe`; that checklist is in [`HANDOFF.md`](HANDOFF.md).
 
+### Beta builds and Play Protect
+
+The sideload track uses a debug/beta certificate, so Play Protect may show an "unknown developer" or unverified-app warning before the app exists on Play Store. Build-level hardening in this track:
+
+- `versionCode 3`, `versionName 0.2.1-beta.1`; release/minified build configured with a `beta` signing profile that reads `EXESTART_KEYSTORE_BASE64` + password/alias from CI secrets and falls back to debug signing for local trial builds.
+- Backup and device-transfer data are excluded; cleartext traffic is disabled; only the documented overlay, vibration, and FileProvider permissions are declared.
+- R8 keeps JNI entry points, PE validator result models, trainer bridge, and native methods.
+
+Warning-free installation on a device still requires a consistent release/upload key and a Play Store listing; a debug-signed APK can never become a recognized production app.
+
 ## User-facing features
 
 - **PE import through the system picker** — Storage Access Framework; no broad storage permission required.
