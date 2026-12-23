@@ -40,9 +40,12 @@ const SUBSYSTEM_CUI: u16 = 3; // console
 const SUBSYSTEM_GUI: u16 = 2; // windows gui
 const CHARACTERISTICS_DLL: u16 = 0x2000;
 /// heuristik anti-cheat (case-insensitive, scan maksimal SCAN_CAP byte awal)
-const ANTI_CHEAT_NEEDLES: [&str; 10] = [
-    "easyanticheat", "battleye", "npggnt", "nprotect.dll", "gameguard", "xigncode",
-    "faceit.dll", "eseaclient", "vmprotect", "themida",
+/// BH-67: tabel needle const (statis) — tidak ada alokasi Vec per pemanggilan;
+/// import file terjadi sekali, tetapi kode ini juga dipakai oleh unit/integrasi
+/// yang memanggil parse berulang.
+const ANTI_CHEAT_NEEDLES: &[&[u8]] = &[
+    b"easyanticheat", b"battleye", b"npggnt", b"nprotect.dll", b"gameguard", b"xigncode",
+    b"faceit.dll", b"eseaclient", b"vmprotect", b"themida",
 ];
 const SCAN_CAP: usize = 2 * 1024 * 1024;
 
@@ -144,10 +147,9 @@ pub fn parse_opt(data: &[u8]) -> Option<PeInfo> {
 fn detect_anti_cheat(data: &[u8]) -> bool {
     let cap = data.len().min(SCAN_CAP);
     let buf = &data[..cap];
-    // tabel 256-bit: first-byte yang menarik
+    // tabel 256-bit: first-byte yang menarik (dari needle statis)
     let mut first = [false; 256];
-    let needles: Vec<&[u8]> = ANTI_CHEAT_NEEDLES.iter().map(|n| n.as_bytes()).collect();
-    for n in &needles {
+    for n in ANTI_CHEAT_NEEDLES {
         first[n[0] as usize] = true;
     }
     for (i, &b) in buf.iter().enumerate() {
@@ -159,7 +161,7 @@ fn detect_anti_cheat(data: &[u8]) -> bool {
             continue;
         }
         let rest = &buf[i..];
-        if needles.iter().any(|n| {
+        if ANTI_CHEAT_NEEDLES.iter().any(|n| {
             rest.len() >= n.len()
                 && rest[..n.len()].eq_ignore_ascii_case(n)
         }) {
