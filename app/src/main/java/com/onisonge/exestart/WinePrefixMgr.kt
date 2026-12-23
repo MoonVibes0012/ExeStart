@@ -85,6 +85,8 @@ class WinePrefixMgr(private val context: Context) {
         prefixDir.mkdirs()
         File(prefixDir, "drive_c").mkdirs()
         File(prefixDir, "drive_c/windows/temp").mkdirs()
+        // BH-55: Box64 memakai HOME/TMPDIR prefix; folder ini harus ada sejak awal.
+        File(prefixDir, "tmp").mkdirs()
         return prefixDir
     }
 
