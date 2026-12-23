@@ -69,6 +69,7 @@ Rilis beta ini melanjutkan eksperimen Wine/Hangover di Android ARM64, menutup se
 | BH-35/36 | `c9b28add7d745854c8271b9af82f2476e13fc869` | Alias loader/server + hardening beta |
 | BH-37 | `1819230e039dec072e250f2d44d997763a392115` | Folder-size scan ke Rust JNI |
 | BH-38 | `3db23689b6ca24e3c2b8f515501084fb27bd46c0` | Diagnostik errno loader + alias `aarch64-unix/wine` |
+| BH-39 | `28544597498a90fc71987a4216811cfb57c3d78b` | Keep kontrak FFI/R8 untuk build release |
 
 Dokumentasi pendukung eksperimen: `54cfcf518f1bf5af5790a901429d7214a5e16b46`.
 
