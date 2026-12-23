@@ -208,12 +208,25 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun folderSizeMb(dir: File): String {
-        if (!dir.exists()) return "0 MB"
+    private fun kotlinFolderSizeBytes(dir: File): Long {
         var bytes = 0L
         try {
             dir.walkTopDown().maxDepth(4).forEach { if (it.isFile) bytes += it.length() }
         } catch (_: Exception) {}
+        return bytes
+    }
+
+    private fun folderSizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        if (ExeStartJni.available) {
+            val native = runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 4) }.getOrDefault(-1L)
+            if (native >= 0L) return native
+        }
+        return kotlinFolderSizeBytes(dir)
+    }
+
+    private fun folderSizeMb(dir: File): String {
+        val bytes = folderSizeBytes(dir)
         return "${bytes / (1024 * 1024)} MB"
     }
 

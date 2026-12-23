@@ -42,6 +42,10 @@ The sideload track uses a debug/beta certificate, so Play Protect may show an "u
 
 Warning-free installation on a device still requires a consistent release/upload key and a Play Store listing; a debug-signed APK can never become a recognized production app.
 
+### Rust optimization pass
+
+CPU-heavy or repeated native work already runs in `native/rust`: PE validation, Wine process spawn/process-group control, controller state, and offline trainer scans. The latest Kotlin hotspot was the settings-folder size walk (`walkTopDown().maxDepth(4)` over the Wine runtime). It now calls `ExeStartJni.directorySizeBytes(path, depth)`; the Rust implementation uses an iterative stack, skips symlinks, and falls back to the Kotlin walker only when the native library is unavailable. Wine asset staging was also tightened by removing redundant duplicated Unix `.so` destinations.
+
 ## User-facing features
 
 - **PE import through the system picker** — Storage Access Framework; no broad storage permission required.

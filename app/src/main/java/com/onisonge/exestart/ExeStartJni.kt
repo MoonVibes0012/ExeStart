@@ -16,6 +16,9 @@ object ExeStartJni {
         prefix: String, workDir: String?, stdoutFd: Int, stderrFd: Int
     ): Int
 
+    /** Ukuran file rekursif (byte) dari Rust; batas kedalaman mengikuti pemakai. -1 bila native gagal. */
+    external fun directorySizeBytes(path: String, maxDepth: Int): Long
+
     /** PID proses Wine aktif saat ini (0 jika tidak ada). */
     external fun activePid(): Int
 

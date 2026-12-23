@@ -371,6 +371,49 @@ fn jstring_to_string(env: &mut JNIEnv, s: &JString) -> String {
         .unwrap_or_default()
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_directorySizeBytes(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    max_depth: jint,
+) -> jlong {
+    catch_unwind(AssertUnwindSafe(|| {
+        let root = jstring_to_string(&mut env, &path);
+        directory_size_bytes(&root, max_depth.max(0) as u32)
+    }))
+    .unwrap_or(-1)
+}
+
+fn directory_size_bytes(root: &str, max_depth: u32) -> i64 {
+    let mut total: i64 = 0;
+    let mut stack: Vec<(std::path::PathBuf, u32)> = vec![(std::path::PathBuf::from(root), 0)];
+    while let Some((dir, depth)) = stack.pop() {
+        if depth > max_depth {
+            continue;
+        }
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let file_type = match entry.file_type() {
+                Ok(ft) => ft,
+                Err(_) => continue,
+            };
+            if file_type.is_dir() {
+                if depth < max_depth {
+                    stack.push((entry.path(), depth + 1));
+                }
+            } else if file_type.is_file() {
+                total += entry.metadata().map(|m| m.len() as i64).unwrap_or(0);
+            }
+            // Symlink dilewati: mencegah loop dan double-count prefix Wine.
+        }
+    }
+    total
+}
+
 fn terminate_pid_group(pid: i32, sig: i32) -> i32 {
     if pid <= 0 {
         return -1;
@@ -638,4 +681,37 @@ pub extern "system" fn Java_com_onisonge_exestart_cheat_GameTrainerBridge_traine
     let _ = catch_unwind(AssertUnwindSafe(|| {
         lock_ok(trainer()).clear();
     }));
+}
+
+#[cfg(test)]
+mod dir_size_tests {
+    use super::directory_size_bytes;
+    use std::fs;
+
+    #[test]
+    fn counts_regular_files_with_depth_limit() {
+        let root = std::env::temp_dir().join(format!(
+            "exestart-dir-size-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::write(root.join("root.bin"), [1u8, 2, 3, 4]).unwrap();
+        fs::write(root.join("a/f1.bin"), [1u8, 2, 3]).unwrap();
+        fs::write(root.join("a/b/f2.bin"), [1u8, 2]).unwrap();
+
+        assert_eq!(directory_size_bytes(root.to_string_lossy().as_ref(), 0), 4);
+        assert_eq!(directory_size_bytes(root.to_string_lossy().as_ref(), 1), 7);
+        assert_eq!(directory_size_bytes(root.to_string_lossy().as_ref(), 2), 9);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn missing_directory_returns_zero() {
+        assert_eq!(directory_size_bytes("/exestart/no-such-dir-xyz", 4), 0);
+    }
 }
