@@ -658,8 +658,14 @@ class MainActivity : Activity() {
     private fun launch(exe: File, argLine: String, customWorkDir: String? = null) {
         currentScreen = "running"
         val prefix = prefixMgr.ensurePrefix()
+        prefixMgr.cleanVolatileRuntime()
         val wineBin = prefixMgr.wineBinary()
         val box64Bin = prefixMgr.box64Binary()
+        // BH-59: default workdir privat di filesDir; cegah trace/dump/Wine
+        // menulis ke folder sumber (mis. Downloads) dan membengkakkan storage.
+        val workDir: File = customWorkDir?.let { File(it).apply { mkdirs() } }
+            ?: prefixMgr.privateWorkDir(exe)
+        var diskBaselineBytes = 0L
         running = true
         screen.removeAllViews()
 
@@ -827,7 +833,7 @@ class MainActivity : Activity() {
             return
         }
 
-        // Timer elapsed + PID live
+        // Timer elapsed + PID live + penjaga pertumbuhan disk (BH-59)
         timerJob = scope.launch {
             while (running) {
                 val sec = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
@@ -835,6 +841,15 @@ class MainActivity : Activity() {
                 val pid = try { ExeStartJni.activePid() } catch (_: Throwable) { 0 }
                 val pidTxt = if (pid > 0) "PID $pid" else "starting"
                 statusInfo.text = "$pidTxt · %02d:%02d".format(mm, ss)
+                if (diskBaselineBytes > 0L) {
+                    val nowBytes = try { ExeStartJni.directorySizeBytes(filesDir.absolutePath, 4) } catch (_: Throwable) { 0L }
+                    val growth = nowBytes - diskBaselineBytes
+                    if (growth > 262_144_000L) {
+                        pushLog("DISK GUARD: tumbuh ${growth / 1_048_576} MB (>250 MB saat run) — proses dihentikan")
+                        stopActiveProcess()
+                        break
+                    }
+                }
                 delay(1000L)
             }
         }
@@ -861,6 +876,10 @@ class MainActivity : Activity() {
                 val f = java.io.File(nativeDir, name)
                 if (f.exists()) pushLog("  native/$name : exists=true exec=${f.canExecute()} (${f.length() / 1024} KB)")
             }
+            // BH-59: ukuran dasar diambil SETELAH ekstraksi aset (bukan sebelum),
+            // sehingga hanya pertumbuhan saat exe berjalan yang diawasi guard.
+            diskBaselineBytes = try { ExeStartJni.directorySizeBytes(filesDir.absolutePath, 4) } catch (_: Throwable) { 0L }
+            pushLog("disk baseline: ${diskBaselineBytes / 1_048_576} MB (guard stop > +250 MB)")
             val ntdllCandidates = listOf(
                 File(runtimeDir, "ntdll.so"),
                 File(runtimeDir, "bin/ntdll.so"),
@@ -915,7 +934,7 @@ class MainActivity : Activity() {
             var rc = try {
                 ExeStartJni.execWine(
                     activeWineBin.absolutePath, exe.absolutePath, args,
-                    prefix.absolutePath, customWorkDir ?: exe.parent, pOut[1].fd, pErr[1].fd
+                    prefix.absolutePath, workDir.absolutePath, pOut[1].fd, pErr[1].fd
                 )
             } finally {
                 closeActivePipes()
@@ -959,7 +978,7 @@ class MainActivity : Activity() {
                 val boxRc = try {
                     ExeStartJni.execBox64(
                         boxBin.absolutePath, exe.absolutePath, args,
-                        customWorkDir ?: exe.parent, bOut[1].fd, bErr[1].fd
+                        workDir.absolutePath, bOut[1].fd, bErr[1].fd
                     )
                 } finally {
                     closeActivePipes()

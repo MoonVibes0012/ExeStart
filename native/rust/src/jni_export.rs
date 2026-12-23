@@ -464,12 +464,29 @@ fn build_box64_env(
     use std::ffi::CString;
 
     for (k, v) in std::env::vars() {
-        if k.starts_with("WINE") || k == "LD_LIBRARY_PATH" || k == "WINEDLLOVERRIDES" || k == "PATH" {
+        if k.starts_with("WINE")
+            || k == "LD_LIBRARY_PATH"
+            || k == "WINEDLLOVERRIDES"
+            || k == "PATH"
+            // BH-59: jangan pernah mewarisi trace/log Box64; file trace dapat
+            // tumbuh tak terbatas saat emulasi jalan. Debug di luar APK ini.
+            || k == "BOX64_TRACE_FILE"
+            || k == "BOX64_LOG"
+            || k == "BOX64_DYNAREC_LOG"
+            || k == "BOX86_TRACE_FILE"
+        {
             continue;
         }
         if let Ok(s) = CString::new(format!("{k}={v}")) {
             env_strings.push(s);
         }
+    }
+    // Banner/trace default mati; stdout aplikasi saja yang diteruskan.
+    if let Ok(s) = CString::new("BOX64_NOBANNER=1") {
+        env_strings.push(s);
+    }
+    if let Ok(s) = CString::new("BOX64_LOG=0") {
+        env_strings.push(s);
     }
     let home = if !prefix_c.to_bytes().is_empty() {
         prefix_c.to_string_lossy().into_owned()

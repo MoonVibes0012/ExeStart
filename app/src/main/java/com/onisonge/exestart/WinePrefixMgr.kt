@@ -91,6 +91,42 @@ class WinePrefixMgr(private val context: Context) {
     }
 
     /**
+     * BH-59: working directory privat untuk Wine/Box64. Tanpa ini proses mewarisi
+     * folder file sumber (sering Downloads) dan bisa menulis trace/dump/cache ke
+     * penyimpanan bersama; semua artefak run dikunci di filesDir aplikasi.
+     */
+    fun privateWorkDir(exe: File): File {
+        val root = File(context.filesDir, "work")
+        val safe = exe.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val dir = File(root, safe.ifBlank { "run" })
+        dir.mkdirs()
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+        return dir
+    }
+
+    /**
+     * BH-59: bersihkan hanya folder volatil yang bisa tumbuh saat run (trace,
+     * dump, temp reg). Aset Wine hasil ekstraksi tidak dihapus.
+     */
+    fun cleanVolatileRuntime() {
+        listOf(
+            File(prefixDir, "tmp"),
+            File(prefixDir, "drive_c/windows/temp"),
+            File(context.filesDir, "work"),
+        ).forEach { root ->
+            root.listFiles()?.forEach { it.deleteRecursively() }
+            root.mkdirs()
+        }
+        listOf(
+            "box64.trace", "box64.log", "wine.log", "wineserver.log",
+            "core", "core.%d", "dump.txt",
+        ).forEach { name ->
+            File(context.filesDir, name).delete()
+            File(runtimeDir, name).delete()
+        }
+    }
+
+    /**
      * BH-32/BH-33: salin isi `assets/wine/` ke `filesDir/wine`, lalu rapikan ke
      * beberapa tata letak yang dicari loader Wine:
      *  - `bin/wine64` + `bin/wineserver`
