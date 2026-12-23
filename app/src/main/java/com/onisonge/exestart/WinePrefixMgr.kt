@@ -119,10 +119,11 @@ class WinePrefixMgr(private val context: Context) {
         }
         listOf(
             "box64.trace", "box64.log", "wine.log", "wineserver.log",
-            "core", "core.%d", "dump.txt",
+            "core", "core.%d", "dump.txt", ".box64",
         ).forEach { name ->
             File(context.filesDir, name).delete()
             File(runtimeDir, name).delete()
+            File(prefixDir, name).delete()
         }
     }
 
