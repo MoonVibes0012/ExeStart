@@ -896,7 +896,7 @@ class MainActivity : Activity() {
                     }
                 } catch (_: Exception) {}
             }
-            val rc = try {
+            var rc = try {
                 ExeStartJni.execWine(
                     activeWineBin.absolutePath, exe.absolutePath, args,
                     prefix.absolutePath, customWorkDir ?: exe.parent, pOut[1].fd, pErr[1].fd
@@ -907,6 +907,48 @@ class MainActivity : Activity() {
                 errJob?.cancel(); errJob = null
                 timerJob?.cancel(); timerJob = null
             }
+            // BH-42: PE x86/x86_64 tidak bisa dieksekusi Wine arm64ec; bila Wine
+            // gagal, fallback langsung ke Box64 (emulasi x86 di AArch64).
+            val boxBin = prefixMgr.box64Binary()
+            val archX86 = machine == 0x8664 || machine == 0x014C
+            var boxHandled = false
+            if (rc != 0 && boxBin != null && archX86 && ExeStartJni.available) {
+                pushLog("wine exit $rc — fallback Box64 (${boxBin.name}) untuk PE ${imp?.ext?.archName ?: "x86"}")
+                val bOut = android.os.ParcelFileDescriptor.createPipe()
+                val bErr = android.os.ParcelFileDescriptor.createPipe()
+                synchronized(activePipes) {
+                    activePipes.add(bOut[0]); activePipes.add(bOut[1])
+                    activePipes.add(bErr[0]); activePipes.add(bErr[1])
+                }
+                val bReadOut = android.os.ParcelFileDescriptor.AutoCloseInputStream(bOut[0])
+                val bReadErr = android.os.ParcelFileDescriptor.AutoCloseInputStream(bErr[0])
+                val bOutJob = scope.launch(Dispatchers.IO) {
+                    try {
+                        java.io.BufferedReader(java.io.InputStreamReader(bReadOut)).useLines { seq ->
+                            seq.forEach { pushLog(it) }
+                        }
+                    } catch (_: Exception) {}
+                }
+                val bErrJob = scope.launch(Dispatchers.IO) {
+                    try {
+                        java.io.BufferedReader(java.io.InputStreamReader(bReadErr)).useLines { seq ->
+                            seq.forEach { pushLog(it) }
+                        }
+                    } catch (_: Exception) {}
+                }
+                val boxRc = try {
+                    ExeStartJni.execBox64(
+                        boxBin.absolutePath, exe.absolutePath, args,
+                        customWorkDir ?: exe.parent, bOut[1].fd, bErr[1].fd
+                    )
+                } finally {
+                    closeActivePipes()
+                    bOutJob.cancel(); bErrJob.cancel()
+                }
+                pushLog("[ExeStart] box64 exit $boxRc")
+                boxHandled = true
+                if (boxRc == 0) rc = 0
+            }
             withContext(Dispatchers.Main) {
                 running = false
                 dot.setTextColor(if (rc == 0) okColor else err)
@@ -916,8 +958,10 @@ class MainActivity : Activity() {
                 stopBtn.text = "Kembali"
                 stopBtn.setTextColor(acc)
                 stopBtn.background = boxBg(Color.TRANSPARENT, acc)
-                if (rc == 127) showErrorToast("Wine gagal start · exit 127")
-                else if (rc != 0) showErrorToast("Proses keluar dengan exit $rc")
+                if (rc != 0) {
+                    if (rc == 127 && !boxHandled) showErrorToast("Wine gagal start · exit 127")
+                    else showErrorToast(if (boxHandled) "Box64 keluar dengan exit $rc" else "Proses keluar dengan exit $rc")
+                }
                 pushLog("[ExeStart] selesai (exit $rc)")
             }
         }
