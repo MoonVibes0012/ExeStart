@@ -192,3 +192,33 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 2. Jalankan `hello.exe` dan salin seluruh log; perhatikan `disk baseline`, `DISK GUARD`, fallback `box64 exit`, dan ukuran Storage di Settings → Apps → ExeStart sesaat sebelum/sesudah.
 3. Bila masih tumbuh, ambil `du -sh filesDir cacheDir prefix work` atau peramban file ke `/data/data/com.onisonge.exestart/`; itu mengidentifikasi penulis sebenarnya (kemungkinan dynrec/cache, Wine prefix bootstrap, atau exe bukan fixture yang berisi installer/payload).
 4. Cabut PAT setelah sesi; jangan pernah commit token ke `.git/config`/file terlacak.
+
+---
+
+# Sesi 2026-12-23 lanjutan 2: pencegahan storage meledak sebelum uji HP (BH-62/BH-63)
+
+## Temuan pembatas
+- Fixture `hello.exe` repo hanya `printf("Hello from Win32!\n")` + argv line; biner 498.722 byte PE32+ x86_64, tanpa payload ZIP/`.rsrc`. Penulis 5 GB bukan isi exe itu.
+- Box64 memiliki DynaCache disk di `~/.cache/box64`; dokumentasi menyebut default limit dapat mencapai GB. Env trace/log dan `XDG_CACHE_HOME` yang diwarisi dari luar bisa mengarahkan cache/trace keluar prefix.
+- UI lama mengirim `exe.parent` (sering Downloads) sebagai working directory; proses/emulator dapat menulis artefak di sana.
+
+## Perbaikan yang dipush
+- BH-62 `8344a08`:
+  - Working directory dikunci ke `filesDir/work/<exe>`; field UI nonaktif dan tidak lagi memakai Downloads/sdcard.
+  - Env Box64 membuang seluruh `BOX64_*`, `BOX86_*`, `WINE*`, `XDG_*`, PATH, LD_LIBRARY_PATH, TMPDIR/TEMP/TMP; lalu mengatur `HOME`, `TMPDIR`, `TEMP`, `TMP`, `XDG_CACHE_HOME`, `XDG_DATA_HOME` ke prefix privat.
+  - `BOX64_DYNACACHE=0`, `BOX64_DYNACACHE_LIMIT=32`, `BOX64_DYNAREC_DUMP=0`, `BOX64_DUMP=0`, `BOX64_TRACE=0`, `BOX64_TRACE_INIT=0`.
+  - Wine juga membuang BOX/XDG/TMP luar dan memaksa HOME/TMPDIR/TEMP/TMP/XDG ke prefix.
+  - Preflight `StatFs` membatalkan fork bila ruang partisi app <1 GiB; disk guard menghitung `filesDir` + `cacheDir` kedalaman 12 dan mencetak breakdown `work/prefix/cache/files` saat trip.
+  - `versionCode 5`, `versionName 0.2.2-beta.2`.
+- BH-63 `b72e118`: setiap run menghapus dan membuat ulang `filesDir/prefix`; hanya aset besar `filesDir/wine` yang dipertahankan. Setelah proses selesai, work/temp/cache/trace/core dibersihkan lagi.
+
+## Build final
+- Pipeline hijau: run `51347992185` (`b72e118`) — Unit tests ✅ · Hangover Wine+Box64 ✅ · APK debug with-wine ✅.
+- Artifact `exestart-debug-apk-with-wine` ID `17671146897` (374.166.678 byte zip); APK lokal `ExeStart-debug-with-wine-0.2.2-beta.2-arm64-storage-safe.apk` = 383.280.751 byte, SHA256 `cdf01a9390df2ebc91c611fbc580ce44ce5158b5bef15ad36ddee4d5640b2b8f`.
+- Verifikasi APK: `libbox64.so` 20.087.928 B, `libwine64.so` 20.384 B, `libwineserver.so` 824.296 B, `libexestart_jni.so` 491.480 B, `ntdll.so` 580.232 B, 1.384 entri PE Wine; simbol JNI exec/active/stop/directorySize/diagnose ada.
+
+## Uji aman di HP
+1. Uninstall versi lama (atau minimal install ulang APK beta.2); pastikan free storage ≥1 GB sebelum Start.
+2. Jalankan `hello.exe`; log awal harus memuat `free app storage`, `disk baseline`, dan breakdown baseline `wine/prefix/work/cache`.
+3. Bila guard trip, kirim breakdown `work/prefix/cache/files` terbaru; itu menunjukkan folder penulis.
+4. Untuk PE x86_64 harapkan jalur Box64; Wine arm64/Hangover tetap eksperimen dan belum terbukti end-to-end.
