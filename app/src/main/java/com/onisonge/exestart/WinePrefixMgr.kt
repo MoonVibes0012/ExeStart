@@ -27,7 +27,9 @@ class WinePrefixMgr(private val context: Context) {
             File(runtimeDir, "bin/wine64"),
             File(runtimeDir, "bin/wine"),
             File(runtimeDir, "wine"),
-            File(runtimeDir, "loader/wine")
+            File(runtimeDir, "loader/wine"),
+            File(runtimeDir, "aarch64-unix/wine"),
+            File(runtimeDir, "lib/wine/aarch64-unix/wine")
         )
         val found = candidates.firstOrNull { it.exists() }
         if (found != null) {
@@ -101,6 +103,7 @@ class WinePrefixMgr(private val context: Context) {
             File(runtimeDir, "lib/wine"),
             File(runtimeDir, "lib/wine/aarch64-unix"),
             File(runtimeDir, "lib/wine/aarch64-windows"),
+            File(runtimeDir, "aarch64-unix"),
             File(runtimeDir, "arm64"),
             File(runtimeDir, "lib/arm64"),
             File(appFilesDir, "loader"),
@@ -123,6 +126,8 @@ class WinePrefixMgr(private val context: Context) {
             File(runtimeDir, "wine"),
             File(runtimeDir, "lib/wine/wine"),
             File(runtimeDir, "dlls/ntdll/wine"),
+            File(runtimeDir, "aarch64-unix/wine"),
+            File(runtimeDir, "lib/wine/aarch64-unix/wine"),
             File(appFilesDir, "loader/wine")
         )
         if (wineSource != null) {
@@ -139,6 +144,7 @@ class WinePrefixMgr(private val context: Context) {
             File(serverDir, "wineserver"),
             File(loaderDir, "wineserver"),
             File(runtimeDir, "wineserver"),
+            File(runtimeDir, "aarch64-unix/wineserver"),
             File(appFilesDir, "server/wineserver")
         )
         if (serverSource != null) {

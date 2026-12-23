@@ -123,6 +123,16 @@ if [ ! -f "$CACHE/hangover/.done" ]; then
   touch "$CACHE/hangover/.done"
 fi
 
+# BH-38: tunjukkan errno saat posix_spawn/execv loader gagal di perangkat.
+# Tanpa ini Android hanya melaporkan "could not exec the wine loader"; kita
+# tidak bisa membedakan ENOENT (alias salah), EACCES (noexec/SELinux), atau
+# ENOENT/ELF format dari log satu baris.
+WINE_LOADER_C="$CACHE/hangover/wine/dlls/ntdll/unix/loader.c"
+if [ -f "$WINE_LOADER_C" ]; then
+  sed -i 's|fatal_error( "could not exec the wine loader\\n" );|fatal_error( "could not exec the wine loader: errno=%d (%s)\\n", errno, strerror(errno) );|g' \
+    "$WINE_LOADER_C" || true
+fi
+
 echo "[3/4] wine bionic rev B — eksperimen berlapis non-fatal (lihat docs/WINE_ANDROID8_MIGRATION.md)"
 WINE_STATUS="$WINE_STATUS_ROOT"
 mkdir -p "$WINE_STATUS" "$CACHE/wine-tools" "$CACHE/wine-build" "$CACHE/wine-dist" "$CACHE/wine-shim"

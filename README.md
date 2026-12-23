@@ -29,6 +29,7 @@ The first hardware run reached the staged Wine loader but failed before `ntdll.s
 - `dlls/ntdll/ntdll.so`
 - `lib/wine/aarch64-unix/` and `lib/wine/aarch64-windows/`
 - fallback copies of Unix `.so` files beside the loader
+- BH-35 adds `wine` aliases under `bin/`, `loader/`, root, `lib/wine/`, `aarch64-unix/`, and `dlls/ntdll/`; BH-38 patches the Wine loader diagnostic so an exec failure reports `errno` (e.g. `ENOENT`, `EACCES/noexec`, or `ENOEXEC`) instead of only the generic loader message.
 
 The run log records the selected binary and the resolved `ntdll.so` path before `fork()`; a missing path must be fixed in `WinePrefixMgr.ensureRuntime()` rather than treated as a build failure. A successful smoke run still requires `wineserver` startup and a launched `.exe`; that checklist is in [`HANDOFF.md`](HANDOFF.md).
 
