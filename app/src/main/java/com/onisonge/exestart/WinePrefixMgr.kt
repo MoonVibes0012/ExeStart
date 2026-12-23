@@ -68,12 +68,24 @@ class WinePrefixMgr(private val context: Context) {
     fun ensureRuntime(): File {
         runtimeDir.mkdirs()
         val marker = File(runtimeDir, ".synced")
-        if (!marker.exists()) {
+        val expectedVersion = appVersionCode()
+        if (!marker.exists() || marker.readText().trim() != expectedVersion) {
             copyAssetsDir("wine", runtimeDir)
-            marker.writeText("synced\n")
+            marker.writeText(expectedVersion)
         }
         stageBinaryAndLibraries()
         return runtimeDir
+    }
+
+    private fun appVersionCode(): String {
+        return try {
+            context.packageManager
+                .getPackageInfo(context.packageName, 0)
+                .versionCode
+                .toString()
+        } catch (_: Exception) {
+            "unknown"
+        }
     }
 
     private fun stageBinaryAndLibraries() {
