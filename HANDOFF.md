@@ -146,6 +146,10 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 - BH-42 `fdec8d1`: `execBox64` env minimal tanpa WINE; fallback otomatis machine `0x8664`/`0x014C` saat Wine gagal; pipe stdout/stderr terpisah; rc akhir ikut Box64 bila sukses.
 - BH-43 `73a3964`: build script `cp -L` (anti symlink dangling), DLL PE flat basename, gate tier `loader` wajib `__wine_main` di ntdll.so, perbaikan ntdll stub dari build-tree, cache hangover v3 → v4.
 - BH-44 (docs + versionCode 3 → 4) agar marker `.synced` (BH-34) mengekstrak ulang layout baru di HP yang sudah terinstal.
+- BH-45 `4541183`: unsafe wrapper `JString::from_raw` (E0133).
+- BH-46 `6a9985a`: import `jstring` + kurung cast perbandingan di parser ELF.
+- BH-47 `4910d37`: errno via `std::io::Error` (bionic `__errno` vs glibc `__errno_location`).
+- BH-48 `5fe22f5`: clippy `-D warnings` (`too_many_arguments`, `match_result_ok`) — unit-test job hijau.
 
 ## Yang harus dibaca dari log HP berikutnya
 1. Baris `execve(...) gagal: errno=N (...)` — `EACCES` = SELinux/noexec `filesDir` (langkah lanjut: exec loader dari `nativeLibraryDir`); `ENOENT` = dependency/interpreter hilang; `ENOEXEC` = format binary salah.
