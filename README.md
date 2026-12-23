@@ -16,10 +16,21 @@ Run Windows PE executables on Android **without a virtual machine, proot contain
 | Android UI (`com.onisonge.exestart`) | Stable debug build | Kotlin DSL, `minSdk 26`, `targetSdk 35`, arm64-v8a |
 | Rust JNI core (`libexestart_jni.so`) | Verified | PE validator, log parser, process control, gamepad state; `cargo test --all-targets` and `clippy -D warnings` clean in CI |
 | Box64 runtime (`libbox64.so`) | Packaged in debug APK | Pinned `v0.3.8`, built against NDK r27c for bionic API 26 |
-| Wine / Hangover bionic runtime | Partial CI build (tier `partial`, iter 10+) | `make -k install` populates `wine-dist/arm64-v8a/lib/wine/aarch64-unix/` with 24 Unix shared libraries including `ntdll.so`; a Wine loader executable (`bin/wine`) and the complete PE runtime DLL set remain follow-up work (PE link needs a Windows/LLVM-Mingw target the NDK clang lacks). Incomplete Wine experiments stay non-fatal; `tier=loader` is the only level that sets `WINE_OK=1` |
+| Wine / Hangover bionic runtime | Loader staged; device smoke in progress | CI iter 12 builds `loader/wine` + `wineserver` as AArch64 ELF bionic Android 26 (`/system/bin/linker64`, NEEDED `libc.so`/`libdl.so`) and packages them with 24 Unix `.so` files including `ntdll.so`. On-device run now reaches the Wine loader; BH-33 stages the runtime into `filesDir/wine` using the `bin/`, `loader/`, `dlls/ntdll/`, and `lib/wine/<arch>/` layouts that Wine searches. A full `.exe` smoke run on hardware remains pending. Wine experiments stay non-fatal; `tier=loader` is the level that sets `WINE_OK=1`. |
 | GitHub Actions | Green | Unit tests, native build, APK assembly; failures in Wine experiments never block the Box64 APK |
 
 Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable Box64 path), `exestart-debug-apk-partial-wine` (Unix `.so` assets only, no loader), or `exestart-debug-apk-with-wine` only when a loader/wineserver binary is actually staged. Build logs, per-experiment Wine logs, the loader error inventory, and the essential-PE gap report are published as `hangover-build-log`.
+
+### On-device Wine status (iter 12/BH-33)
+
+The first hardware run reached the staged Wine loader but failed before `ntdll.so` loaded because APK `assets/` and `jniLibs/` are not a writable Wine prefix. BH-33 copies the runtime to `filesDir/wine` and creates the layouts searched by Wine:
+
+- `bin/wine64`, `bin/wineserver`, and `loader/wine`
+- `dlls/ntdll/ntdll.so`
+- `lib/wine/aarch64-unix/` and `lib/wine/aarch64-windows/`
+- fallback copies of Unix `.so` files beside the loader
+
+The run log records the selected binary and the resolved `ntdll.so` path before `fork()`; a missing path must be fixed in `WinePrefixMgr.ensureRuntime()` rather than treated as a build failure. A successful smoke run still requires `wineserver` startup and a launched `.exe`; that checklist is in [`HANDOFF.md`](HANDOFF.md).
 
 ## User-facing features
 
@@ -42,7 +53,7 @@ Rust JNI: libexestart_jni.so  ── PE validator · log parser · state machine
         ▼
 Native launcher / runtime bridge
         ├── Active path: libbox64.so (x86_64 → ARM64 dynamic-recompilation)
-        └── Experimental path: Wine/Hangover bionic shared libraries + emulator DLL (partial)
+        └── Experimental path: staged bionic Wine loader + `ntdll.so`/PE assets (on-device smoke in progress)
 ```
 
 The application keeps the Android bionic libc rather than bundling a GNU/Linux distribution. Native binaries must be `aarch64` ELF objects; `tools/check-arm-compat.sh` verifies every packaged `.so`. Detailed rationale is documented in [`docs/DESIGN.md`](docs/DESIGN.md).

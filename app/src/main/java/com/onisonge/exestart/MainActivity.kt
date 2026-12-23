@@ -835,6 +835,18 @@ class MainActivity : Activity() {
                 "(ekstraksi aset Wine gagal: ${t.javaClass.simpleName})"
             }
             pushLog("wine runtime: $runtimeDir")
+            // BH-33: setelah staging, binary executable dipilih ulang dari filesDir.
+            val activeWineBin = prefixMgr.wineBinary()
+            pushLog("wine binary : ${activeWineBin.absolutePath} (exists=${activeWineBin.exists()}, exec=${activeWineBin.canExecute()})")
+            val ntdllCandidates = listOf(
+                File(runtimeDir, "ntdll.so"),
+                File(runtimeDir, "bin/ntdll.so"),
+                File(runtimeDir, "loader/ntdll.so"),
+                File(runtimeDir, "dlls/ntdll/ntdll.so"),
+                File(runtimeDir, "lib/wine/aarch64-unix/ntdll.so")
+            )
+            val ntdllFound = ntdllCandidates.firstOrNull { it.exists() }
+            pushLog("ntdll.so    : ${ntdllFound?.absolutePath ?: "TIDAK ADA di layout staging"}")
             val pOut = android.os.ParcelFileDescriptor.createPipe()
             val pErr = android.os.ParcelFileDescriptor.createPipe()
             synchronized(activePipes) {
@@ -859,7 +871,7 @@ class MainActivity : Activity() {
             }
             val rc = try {
                 ExeStartJni.execWine(
-                    wineBin.absolutePath, exe.absolutePath, args,
+                    activeWineBin.absolutePath, exe.absolutePath, args,
                     prefix.absolutePath, customWorkDir ?: exe.parent, pOut[1].fd, pErr[1].fd
                 )
             } finally {
