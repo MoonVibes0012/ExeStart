@@ -782,8 +782,10 @@ class MainActivity : Activity() {
 
         screen.addView(root)
 
-        // Pre-flight check: jangan fork() / buka pipe jika binary Wine belum ada
-        if (!wineBin.exists()) {
+        // Pre-flight check: jangan fork() jika tak ada Wine maupun Box64.
+        // Bila Box64 tersedia (mode APK no-wine), lanjut ke runJob agar
+        // fallback BH-42 dapat mengeksekusi PE x86/x86_64 tanpa Wine.
+        if (!wineBin.exists() && box64Bin == null) {
             running = false
             dot.setTextColor(err)
             statusInfo.text = "stopped · no-wine (exit 127)"
@@ -947,7 +949,7 @@ class MainActivity : Activity() {
                 }
                 pushLog("[ExeStart] box64 exit $boxRc")
                 boxHandled = true
-                if (boxRc == 0) rc = 0
+                rc = boxRc
             }
             withContext(Dispatchers.Main) {
                 running = false
