@@ -275,48 +275,72 @@ is_aarch64_elf() {
 # Iter 10: klasifikasi jujur — `loader` = ELF AArch64 loader/wineserver;
 # `partial` = pustaka Unix parsial tanpa loader; `none` = tidak ada runtime.
 wine_tier() {
-  local f
+  local f loader_ok entry_ok
   for f in "$DIST_ARM/bin/wine64" "$DIST_ARM/bin/wine" \
            "$CACHE/wine-dist/bin/wine64" "$CACHE/wine-dist/bin/wine" \
            "$CACHE/wine-build/loader/wine" "$CACHE/wine-build/loader/wine64"; do
-    if is_aarch64_elf "$f"; then echo loader; return 0; fi
+    if is_aarch64_elf "$f"; then loader_ok=1; break; fi
   done
-  if is_aarch64_elf "$CACHE/wine-build/server/wineserver"; then echo loader; return 0; fi
+  # BH-43: ntdll.so harus mengekspor __wine_main; ELF loader saja tanpa entry
+  # Unix ini hanya keluar diam (dlsym gagal) — tier loader tidak sah.
+  entry_ok=0
+  for f in "$CACHE/wine-build/dlls/ntdll/ntdll.so" \
+           "$DIST_ARM/lib/wine/aarch64-unix/ntdll.so" \
+           "$CACHE/wine-dist/lib/wine/aarch64-unix/ntdll.so"; do
+    if [ -f "$f" ] && command -v readelf >/dev/null 2>&1; then
+      if readelf -sW "$f" 2>/dev/null | grep -q "FUNC.*__wine_main"; then entry_ok=1; break; fi
+    fi
+  done
+  if [ "$loader_ok" = 1 ] && [ "$entry_ok" = 1 ]; then echo loader; return 0; fi
   if wine_dist_ready; then echo partial; else echo none; fi
 }
 
 install_wine_dist() { # salin runtime Wine ke jniLibs/assets; arsip statis .a dan header tidak dikemas ke APK
+  # BH-43: cp -L melewati symlink — salinan APK tidak boleh menunjuk target build-tree.
   if is_aarch64_elf "$DIST_ARM/bin/wine64"; then
-    cp "$DIST_ARM/bin/wine64" "$JNILIBS/libwine64.so"
+    cp -L -f "$DIST_ARM/bin/wine64" "$JNILIBS/libwine64.so"
   elif is_aarch64_elf "$DIST_ARM/bin/wine"; then
-    cp "$DIST_ARM/bin/wine" "$JNILIBS/libwine64.so"
+    cp -L -f "$DIST_ARM/bin/wine" "$JNILIBS/libwine64.so"
   elif is_aarch64_elf "$CACHE/wine-dist/bin/wine64"; then
-    cp "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
+    cp -L -f "$CACHE/wine-dist/bin/wine64" "$JNILIBS/libwine64.so"
   elif is_aarch64_elf "$CACHE/wine-dist/bin/wine"; then
-    cp "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
+    cp -L -f "$CACHE/wine-dist/bin/wine" "$JNILIBS/libwine64.so"
   fi
   local _src
   for _src in "$DIST_ARM/lib/wine" "$CACHE/wine-dist/lib/wine"; do
     [ -d "$_src" ] || continue
     mkdir -p "$ASSETS/aarch64-unix"
-    find "$_src/aarch64-unix" -type f -name '*.so' -exec cp -a {} "$ASSETS/aarch64-unix/" \; 2>/dev/null || true
+    find "$_src/aarch64-unix" -type f -name '*.so' -exec cp -L -f {} "$ASSETS/aarch64-unix/" \; 2>/dev/null || true
     mkdir -p "$ASSETS/aarch64-windows"
-    find "$_src/aarch64-windows" -type f \( -name '*.dll' -o -name '*.exe' \) -exec cp -a {} "$ASSETS/aarch64-windows/" \; 2>/dev/null || true
+    find "$_src/aarch64-windows" -type f \( -name '*.dll' -o -name '*.exe' \) -exec cp -L -f {} "$ASSETS/aarch64-windows/" \; 2>/dev/null || true
   done
   # Fallback: hanya salin ELF AArch64 (BH-29) — host-tools/wineserver script dibuang.
   if [ ! -f "$JNILIBS/libwine64.so" ] && is_aarch64_elf "$CACHE/wine-build/loader/wine"; then
-    cp "$CACHE/wine-build/loader/wine" "$JNILIBS/libwine64.so"
+    cp -L -f "$CACHE/wine-build/loader/wine" "$JNILIBS/libwine64.so"
   fi
   if is_aarch64_elf "$CACHE/wine-build/server/wineserver"; then
-    cp "$CACHE/wine-build/server/wineserver" "$JNILIBS/libwineserver.so"
+    cp -L -f "$CACHE/wine-build/server/wineserver" "$JNILIBS/libwineserver.so"
+  fi
+  # BH-43: ntdll.so yang dikemas harus mengekspor __wine_main; bila dist hanya
+  # menghasilkan stub, ambil dari build-tree (loader memanggil dlsym ini).
+  if [ -f "$CACHE/wine-build/dlls/ntdll/ntdll.so" ] && [ -f "$ASSETS/aarch64-unix/ntdll.so" ] \
+     && command -v readelf >/dev/null 2>&1; then
+    if ! readelf -sW "$ASSETS/aarch64-unix/ntdll.so" 2>/dev/null | grep -q "FUNC.*__wine_main"; then
+      cp -L -f "$CACHE/wine-build/dlls/ntdll/ntdll.so" "$ASSETS/aarch64-unix/ntdll.so"
+      echo "  BH-43: ntdll.so dist diganti build-tree (__wine_main dipulihkan)"
+    fi
   fi
   # PE runtime binaries ter-link di build tree (bukan arsip statis .a); relatif path
   # dipertahankan. Hanya paketkan ketika tier=loader — pada tier parsial, 693 file
   # PE intermediate hanya membengkakkan APK tanpa loader (diinventarisasi di wine-pe-gap.txt).
+  # BH-43: salin juga FLAT basename ke root aarch64-windows — Wine mencari nama DLL
+  # tanpa path bersarang; pohon relatif tetap dipertahankan untuk audit.
   if [ "$(wine_tier)" = loader ] && [ -d "$CACHE/wine-build" ]; then
     ( cd "$CACHE/wine-build" && find . -type f \( -name '*.dll' -o -name '*.exe' \) | while IFS= read -r f; do
         mkdir -p "$ASSETS/aarch64-windows/$(dirname "$f")"
-        cp -a "$f" "$ASSETS/aarch64-windows/$f"
+        cp -L -f "$f" "$ASSETS/aarch64-windows/$f"
+        base="$(basename "$f")"
+        [ -e "$ASSETS/aarch64-windows/$base" ] || cp -L -f "$f" "$ASSETS/aarch64-windows/$base"
       done ) 2>/dev/null || true
   fi
   mkdir -p "$ASSETS"
@@ -479,6 +503,17 @@ fi
     if is_aarch64_elf "$f"; then ws="$f"; break; fi
   done
   echo "wineserver : ${ws:-MISSING (ELF AArch64)}"
+  # BH-43: entry Unix __wine_main wajib di ntdll.so; tanpa ini loader diam.
+  for nf in "$CACHE/wine-build/dlls/ntdll/ntdll.so" \
+            "$DIST_ARM/lib/wine/aarch64-unix/ntdll.so" \
+            "$CACHE/wine-dist/lib/wine/aarch64-unix/ntdll.so"; do
+    [ -f "$nf" ] || continue
+    if command -v readelf >/dev/null 2>&1 && readelf -sW "$nf" 2>/dev/null | grep -q "FUNC.*__wine_main"; then
+      echo "ntdll __wine_main OK : $nf"
+    else
+      echo "ntdll __wine_main MISSING : $nf"
+    fi
+  done
   for bn in ntdll.so ntdll.dll kernel32.dll user32.dll gdi32.dll win32u.dll \
             wineboot.exe wineconsole.exe; do
     hit="$(find "$CACHE/wine-build" "$CACHE/wine-dist" -type f -name "$bn" 2>/dev/null | head -1)"
