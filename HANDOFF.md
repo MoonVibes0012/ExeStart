@@ -222,3 +222,30 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 2. Jalankan `hello.exe`; log awal harus memuat `free app storage`, `disk baseline`, dan breakdown baseline `wine/prefix/work/cache`.
 3. Bila guard trip, kirim breakdown `work/prefix/cache/files` terbaru; itu menunjukkan folder penulis.
 4. Untuk PE x86_64 harapkan jalur Box64; Wine arm64/Hangover tetap eksperimen dan belum terbukti end-to-end.
+
+---
+
+# Sesi 2026-12-24: bug hunt runtime Windows BH-64…BH-72 + optimasi Cycle 3 (tingkat 2)
+
+## Komit realtime ke `main` (satu commit per perubahan, push tiap langkah)
+- `BH-64` CI: trigger `push` dihapus; pipeline manual `workflow_dispatch` (kebijakan repo).
+- `BH-65` env lockdown: Wine tidak lagi mewarisi `LD_LIBRARY_PATH` host; blok `LD_*`/`DBUS_*`/`WAYLAND_*`/`DISPLAY`/`BOX32*`/`HOME` di kedua runtime; Box64 PATH minimal tanpa `/data/local/tmp`.
+- `BH-66` `privateWorkDir` membuat `tmp`/`cache`/`xdg-data` (HOME/TMPDIR fallback Box64 valid sejak start).
+- `BH-67` tabel needle anti-cheat `const` statis — zero-alloc per `parse`; `tests/test_pe_compat.py` 12/12 PASS.
+- `BH-68` staging idempoten (`copyIfChanged`: ukuran + magic ELF; box64 ±20 MB tidak disalin ulang tiap Start) + prune `aarch64-unix|windows` basi sebelum re-extract.
+- `BH-69` preflight `hasValidRuntime()` wajib ELF64 AArch64 little-endian valid; `box64Binary()` → null bila tak ada kandidat valid.
+- `BH-70` child mencatat errno `chdir`; `dup_fds` arahkan stderr→stdout bila fd stderr tak terpisah.
+- `BH-71` Stop manual membersihkan volatile di IO segera setelah kill.
+- `BH-72` `versionCode 5→6` / `0.2.2-beta.3` agar marker `.synced` memicu ekstraksi ulang.
+- `BH-73` `WINEDEBUG=err+warn` (DLL hilang terlihat di log HP) + child reset `SIGPIPE=SIG_DFL` sebelum execve (Wine & Box64).
+
+## Optimasi Cycle 3 (docs/optimization_cycles.md)
+Compat++ : env lockdown, preflight ELF, workdir temp, prune aset basi.
+Efficiency++ : staging idempoten, cleanup saat Stop, tabel statis. Speed+ : hilang salinan besar per-run dan alloc per-parse.
+
+## Status build & verifikasi
+- Sandbox ini tanpa Rust toolchain/Android SDK — perubahan diverifikasi statis + `bash -n build-hangover.sh` + PE compat Python 12/12. CI `unit-test` (cargo test + clippy `-D warnings` + `testDebugUnitTest`) adalah gerbang kompilasi berikutnya; jalankan manual dari Actions (tidak ada trigger push otomatis sejak BH-64).
+- Bug berikutnya yang menunggu log HP: jalur Box64 `hello.exe` (PE32+ x86_64) harus cetak `Hello from Win32!` lalu exit 0; Wine arm64/Hangover tetap eksperimen non-fatal.
+
+## Catatan keamanan
+- PAT yang ditempel di pesan awal sebaiknya dicabut (Settings → Developer settings → Tokens) setelah pekerjaan selesai; remote `origin` di repo tetap tanpa token, token hanya dipakai inline saat push dan tidak ada di berkas terlacak.

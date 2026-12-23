@@ -19,3 +19,22 @@
 | Preset layout JSON di assets | + | = | ++ | parser mini tanpa dep org.json di unit test host |
 | Wine eksperimen non-fatal per-eksperimen | + | + | + | satu eksperimen gagal tidak mematikan box64/APK |
 | BOX32 box64 stage terpisah | + | = | = | jalur PE32 (opsional; gagal ≠ fatal) |
+
+## Cycle 3 (optimasi lanjutan tingkat 2 — sesi 2026-12-24)
+Fokus: kebenaran runtime Windows (Wine/Box64/PE), I/O flash, dan memori di perangkat 2–3 GB.
+
+| Keputusan | Compat | Speed | Efficiency | Catatan |
+|---|---|---|---|---|
+| Env lockdown penuh Wine/Box64 (BH-65) | ++ | = | + | `LD_*`/`DBUS`/`WAYLAND`/`DISPLAY`/`BOX32` dibuang; hilang risiko ELIBBAD dari `.so` host; PATH minimal |
+| Staging binary idempoten (BH-68) | = | ++ | ++ | `libbox64.so` ±20 MB tidak disalin ulang ke alias tiap Start; banding ukuran + magic ELF |
+| Prune aset basi saat re-extract (BH-68) | ++ | = | ++ | DLL/`.so` versi lama dibuang sebelum salin ulang; tidak ada campur versi saat upgrade APK |
+| Tabel needle anti-cheat const statis (BH-67) | = | + | + | hilang `Vec` alloc per `parse`; scan tetap single-pass zero-copy |
+| Preflight wajib ELF AArch64 valid (BH-69) | ++ | + | = | gagal cepat sebelum `fork()`, bukan exit 127 diam; endian little-endian dicek |
+| Visibilitas errno `chdir` + fallback stderr (BH-70) | ++ | = | = | diagnostik lapangan membedakan ENOENT/EACCES/ENOEXEC; pesan `err:` tidak hilang |
+| Diagnostik Wine err+warn + reset SIGPIPE (BH-73) | ++ | = | = | DLL/`err:module` hilang terlihat di log HP; EPIPE karena warisan JVM tidak menyesatkan emulator |
+| Cleanup volatile saat Stop manual (BH-71) | = | = | ++ | trace/core/work/prefix tidak menumpuk antar-run yang dihentikan user |
+| Workdir Box64 menyertakan `tmp/cache/xdg-data` (BH-66) | ++ | = | + | TMPDIR HOME fallback Box64 valid sejak start, bukan gagal tulis temp |
+
+### Catatan ukur Cycle 3
+- Tidak ada benchmark perangkat baru (sandbox tanpa HP); keuntungan speed/efficiency berupa pengurangan salinan besar tiap run dan alokasi per-parse, bukan angka mikrodetik. Bench jujur ditambah bila ada pengukuran perangkat di iterasi berikutnya.
+- Compat adalah bobot utama Cycle 3: perubahan env/preflight/staging mencegah kegagalan eksekusi (127/ELIBBAD/temp-missing) yang sebelumnya hanya terlihat di log HP.
