@@ -153,7 +153,9 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 - BH-50 `659b7aa` (Kotlin): preflight hanya keluar bila Wine **dan** Box64 sama-sama tak ada; fallback Box64 bisa jalan di APK no-wine; `rc` mengikuti exit code Box64 (sebelumnya layar menampilkan exit Wine lama saat Box64 gagal).
 - BH-51 `ed39ad9` (Kotlin): kandidat ELF valid diutamakan dari `nativeLibraryDir`; salinan `filesDir` bisa kena mount noexec (`EACCES`), magic valid tidak menjawab izin exec.
 - BH-53 `17f5c64` (Kotlin): diagnose ntdll.so + box64; log isi `nativeLibraryDir`.
-- BH-54 `pending` (Rust): `execve` tetap dari `nativeLibraryDir`, tetapi `argv[0]` = alias staging `filesDir/wine/bin/wine64` agar `loader/main.c` menemukan `ntdll.so` via fallback `dirname(argv0)`.
+- BH-54 `f2bd7bd` (Rust): `execve` tetap dari `nativeLibraryDir`, tetapi `argv[0]` = alias staging `filesDir/wine/bin/wine64` agar `loader/main.c` menemukan `ntdll.so` via fallback `dirname(argv0)`.
+- BH-55 `2ab9f8e` (Kotlin): `ensurePrefix()` membuat `prefix/tmp` untuk `TMPDIR` Box64.
+- BH-56 `92ac885` (Rust): derive `PartialEq, Eq` pada `RunMode` (E0369); `cargo check/clippy/test` lokal hijau sebelum CI.
 
 ## Yang harus dibaca dari log HP berikutnya
 1. Baris `execve(...) gagal: errno=N (...)` — `EACCES` = SELinux/noexec `filesDir` (langkah lanjut: exec loader dari `nativeLibraryDir`); `ENOENT` = dependency/interpreter hilang; `ENOEXEC` = format binary salah.
