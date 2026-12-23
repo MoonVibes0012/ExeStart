@@ -131,3 +131,28 @@ Kesimpulan: porting wine arm64ec → bionic = proyek multi-hari (pola sama: pack
 
 ## Catatan keamanan
 - Token PAT yang ditempel di pesan awal sebaiknya **dicabut** (Settings → Developer settings → Tokens) setelah pekerjaan ini; tidak ada yang menulis ulang ke repo.
+
+---
+
+# Sesi 2026-12-23 (malam): exit 127 Wine — BH-40…BH-44
+
+## Gejala lapangan
+- Laporan HP (APK HEAD `4df0104`): `bin/wine64` exists+exec, `ntdll.so` ada, tetapi proses berhenti `exit 127` tanpa satu pun pesan Wine. Pada bridge Rust, 127 = child `_exit(127)` setelah `execve` gagal; tanpa errno penyebab pasti tak terbaca.
+- Audit artifact CI: `libwine64.so` = ELF64 PIE AArch64 valid (INTERP `/system/bin/linker64`, NEEDED `libdl.so`/`libc.so`); `ntdll.so` mengekspor `__wine_main`; semua `.so` Unix hanya butuh bionic. Fixture `hello.exe` = PE32+ x86_64 — tidak dieksekusi Wine arm64ec/Hangover; Box64 ada tetapi belum pernah dipanggil di alur Run.
+
+## Perbaikan (commit realtime ke `main`)
+- BH-40 `576acd7`: child menulis `execve(...) gagal: errno=N (strerror)` ke pipe log sebelum `_exit(127)`; JNI `wineDiagnose(path)` (magic/machine/INTERP/NEEDED) dicetak sebelum fork; log mencetak PE machine/archName.
+- BH-41 `f05f6ba`: pemilih binary validasi ELF AArch64 (magic + `0xB7`); stage alias `bin/libwineserver.so` + `bin/box64`; `stageReport` verifikasi magic tiap executable.
+- BH-42 `fdec8d1`: `execBox64` env minimal tanpa WINE; fallback otomatis machine `0x8664`/`0x014C` saat Wine gagal; pipe stdout/stderr terpisah; rc akhir ikut Box64 bila sukses.
+- BH-43 `73a3964`: build script `cp -L` (anti symlink dangling), DLL PE flat basename, gate tier `loader` wajib `__wine_main` di ntdll.so, perbaikan ntdll stub dari build-tree, cache hangover v3 → v4.
+- BH-44 (docs + versionCode 3 → 4) agar marker `.synced` (BH-34) mengekstrak ulang layout baru di HP yang sudah terinstal.
+
+## Yang harus dibaca dari log HP berikutnya
+1. Baris `execve(...) gagal: errno=N (...)` — `EACCES` = SELinux/noexec `filesDir` (langkah lanjut: exec loader dari `nativeLibraryDir`); `ENOENT` = dependency/interpreter hilang; `ENOEXEC` = format binary salah.
+2. Bagian `needed: ... MISSING` dari `wineDiagnose` → tambahkan folder ke staging/`LD_LIBRARY_PATH`.
+3. Bila Wine jalan tapi `hello.exe` x86_64 gagal, fallback Box64 harus mencetak output dan berakhir `exit 0`.
+4. `stage WARN ... bukan ELF AArch64` menandakan salinan rusak/simetrik kosong.
+
+## Catatan
+- Push berikutnya membangun Wine dari cache v4 (rebuild penuh); cek `wine-pe-gap.txt` memuat `ntdll __wine_main OK`.
+- Token PAT tetap harus dicabut setelah sesi ini; remote `origin` kembali ke URL tanpa token.

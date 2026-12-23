@@ -201,7 +201,11 @@ fn spawn_program(
         return 127;
     }
     let exe_s = jstring_to_string(env, &exe);
-    let prefix_s = jstring_to_string(env, &prefix);
+    let prefix_s = if prefix.is_null() {
+        String::new()
+    } else {
+        jstring_to_string(env, &prefix)
+    };
     let work_s = if work_dir.is_null() { None } else { Some(jstring_to_string(env, &work_dir)) };
 
     let args_arr = unsafe { JObjectArray::from_raw(args) };
