@@ -182,6 +182,7 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_execBox64(
     .unwrap_or(-1)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_program(
     env: &mut JNIEnv,
     mode: RunMode,
@@ -214,7 +215,7 @@ fn spawn_program(
     arg_strings.push(CString::new(bin_s.clone()).unwrap_or_default());
     arg_strings.push(CString::new(exe_s).unwrap_or_default());
     for i in 0..argc {
-        if let Some(o) = env.get_object_array_element(&args_arr, i).ok() {
+        if let Ok(o) = env.get_object_array_element(&args_arr, i) {
             let s = jstring_to_string(env, &JString::from(o));
             arg_strings.push(CString::new(s).unwrap_or_default());
         }
