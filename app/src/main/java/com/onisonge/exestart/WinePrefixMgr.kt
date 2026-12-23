@@ -55,7 +55,7 @@ class WinePrefixMgr(private val context: Context) {
     }
 
     /**
-     * BH-32/BH-33: salin `assets/wine/**` ke `filesDir/wine`, lalu rapikan ke
+     * BH-32/BH-33: salin isi `assets/wine/` ke `filesDir/wine`, lalu rapikan ke
      * beberapa tata letak yang dicari loader Wine:
      *  - `bin/wine64` + `bin/wineserver`
      *  - `loader/wine`

@@ -271,14 +271,11 @@ fn exec_wine_impl(env: &mut JNIEnv, a: ExecArgs<'_>) -> jint {
     let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     rt_paths.retain(|p| seen.insert(p.clone()));
 
-    let ld_parts: Vec<String> = rt_paths.iter().cloned().filter(|p| !p.is_empty()).collect();
-    let ld_val = if !prev_ld.is_empty() {
-        let mut parts = ld_parts.clone();
-        parts.push(prev_ld.clone());
-        parts.join(":")
-    } else {
-        ld_parts.join(":")
-    };
+    let mut ld_parts = rt_paths.clone();
+    if !prev_ld.is_empty() {
+        ld_parts.push(prev_ld.clone());
+    }
+    let ld_val = ld_parts.join(":");
     if !ld_val.is_empty() {
         if let Ok(s) = CString::new(format!("LD_LIBRARY_PATH={ld_val}")) { env_strings.push(s); }
     }
