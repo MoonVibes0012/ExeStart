@@ -246,7 +246,9 @@ fn spawn_program(
             libc::execve(bin_c.as_ptr(), argv.as_ptr(), envp.as_ptr());
             // BH-40: kernel menolak execve (ENOENT/EACCES/ENOEXEC/ELIBBAD...) —
             // tulis errno ke pipe log sebelum keluar 127, bukan diam tanpa pesan.
-            let errno = *libc::__errno_location();
+            // std::io::Error memakai binding errno yang benar per-target
+            // (__errno bionic Android / __errno_location glibc host).
+            let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
             let mut buf = [0u8; 360];
             let fmt = b"execve(%s) gagal: errno=%d (%s)\n\0";
             let n = libc::snprintf(
