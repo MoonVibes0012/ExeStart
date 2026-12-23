@@ -110,15 +110,17 @@ class WinePrefixMgr(private val context: Context) {
     }
 
     /**
-     * BH-59: bersihkan hanya folder volatil yang bisa tumbuh saat run (trace,
-     * dump, temp reg). Aset Wine hasil ekstraksi tidak dihapus.
+     * BH-59/BH-62: prefix Wine/Box64 dibuat ulang bersih setiap run. Aset besar
+     * hanya ada di `filesDir/wine`; prefix, cache, work, dan trace tidak boleh
+     * menumpuk dari run sebelumnya.
      */
     fun cleanVolatileRuntime() {
+        prefixDir.deleteRecursively()
         listOf(
-            File(prefixDir, "tmp"),
+            prefixDir,
             File(prefixDir, "drive_c/windows/temp"),
+            File(prefixDir, "tmp"),
             File(prefixDir, "cache"),
-            File(prefixDir, ".cache"),
             File(prefixDir, "xdg-data"),
             File(context.filesDir, "work"),
             context.cacheDir,
