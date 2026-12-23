@@ -281,6 +281,7 @@ Efficiency++ : staging idempoten, cleanup saat Stop, tabel statis. Speed+ : hila
 - PE: `tests/test_pe_compat.py` 12/12 PASS.
 - Kotlin: `:app:testDebugUnitTest` 39/39 PASS (sebelum sesi 37; +2 regresi BH-90/BH-91), tanpa warning `compileDebugKotlin`.
 - APK lokal: `:app:assembleDebug` BUILD SUCCESSFUL tanpa NDK; `app-debug.apk` 5.6 MB, aapt badging `versionCode 6 / versionName 0.2.2-beta.3 / minSdk 26 / targetSdk 35`, `assets/controller_presets.json` ada, `apksigner verify` lulus (debug keystore). NDK tidak diperlukan karena tidak ada blok `externalNativeBuild`; `.so` Rust native dibangun terpisah oleh CI build-apk.
+- Rust cross: target `aarch64-linux-android` terpasang, `cargo check --target aarch64-linux-android --all-targets` bersih (std + kode crate terverifikasi untuk Android ABI; link `cargo build` butuh NDK clang, diserahkan ke CI).
 
 ## Pekerjaan lanjutan (belum dikerjakan)
 1. (Opsional) Bangun `.so` Rust `aarch64-linux-android` secara lokal: `rustup target add aarch64-linux-android`, pasang NDK 27.2.12479018, lalu salin `target/aarch64-linux-android/release/libexestart_jni.so` ke `app/src/main/jniLibs/arm64-v8a/` sebelum pengemasan penuh; APK Kotlin/resource sudah terbukti hijau tanpa itu.
