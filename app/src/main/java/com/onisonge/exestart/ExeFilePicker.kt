@@ -133,6 +133,11 @@ class ExeFilePicker(private val context: Context) {
 
     companion object {
         const val SIZE_LIMIT_MB = 500
-        const val VALIDATE_READ_CAP = 64L * 1024 * 1024
+        // BH-106: validasi hanya membaca 2 MiB pertama — header PE kecil dan
+        // pemindaian anti-cheat native Kotlin/Rust juga dibatasi SCAN_CAP 2 MiB.
+        // Dulu 64 MiB dibaca utuh ke heap saat import dan saat memuat ulang
+        // seluruh daftar file; banyak .exe besar sekaligus bisa memicu GC/OOM
+        // dan pembacaan IO yang tidak perlu. Ukuran lengkap tetap dari length().
+        const val VALIDATE_READ_CAP = 2L * 1024L * 1024L
     }
 }

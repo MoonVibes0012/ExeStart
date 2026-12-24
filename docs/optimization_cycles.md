@@ -58,6 +58,7 @@ Fokus: menjalankan gate di mesin (bukan hanya mengandalkan CI), menutup blocker 
 | Remove file by path-identity (BH-102) | ++ | = | = | Index basi dari `forEachIndexed` tidak lagi bisa menghapus entri lain |
 | Escape JSON kontrol di cheat table (BH-103) | ++ | = | + | Tabel dengan label multibaris/tab tetap valid saat dimuat ulang |
 | Guard disk hanya pohon volatile (BH-105) | = | ++ | ++ | Tiap detik tidak lagi menelusuri pohon statis `filesDir/wine` ±350 MB; I/O guard turun drastis |
+| Validasi PE baca 2 MiB pertama (BH-106) | + | + | ++ | Tidak ada alokasi heap 64 MiB per file saat import / refresh daftar; header & anti-cheat scan memang dibatasi 2 MiB |
 
 ### Catatan ukur Cycle 4
 - Tidak ada benchmark perangkat; keuntungan speed/efficiency berupa penghapusan pekerjaan per-frame, per-parse, dan per-detik I/O guard, bukan angka mikrodetik.
