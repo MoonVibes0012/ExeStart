@@ -17,6 +17,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import kotlinx.coroutines.*
+import com.onisonge.exestart.dev.StorageQuotaPolicy
+import com.onisonge.exestart.dev.StorageQuotaPrefs
 import java.io.File
 
 /**
@@ -261,6 +263,20 @@ class MainActivity : Activity() {
         StatFs(filesDir.absolutePath).availableBytes
     } catch (_: Throwable) {
         -1L
+    }
+
+    /**
+     * BH-108 (dev): total pemakaian storage aplikasi = `filesDir` + `cacheDir`,
+     * termasuk aset Wine statis (beda dengan [volatileStorageBytes] yang hanya
+     * pohon volatile). Dipakai quota absolut 1..4 GiB dari panel DEVELOPER.
+     */
+    private fun appTotalBytes(): Long {
+        var total = 0L
+        listOf(filesDir, cacheDir).forEach { dir ->
+            total += runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }
+                .getOrDefault(0L)
+        }
+        return total.coerceAtLeast(0L)
     }
 
     // ---------- PANEL 1 & 4: HOME (list / empty) ----------
@@ -705,6 +721,8 @@ class MainActivity : Activity() {
         prefixMgr.cleanVolatileRuntime()
         val wineBin = prefixMgr.wineBinary()
         val box64Bin = prefixMgr.box64Binary()
+        // BH-108 (dev): preferensi quota storage (OFF / 1..4 GiB) untuk uji lonjakan disk.
+        val quotaPrefs = StorageQuotaPrefs(this)
         // BH-62: folder kerja selalu privat app; folder sumber/Downloads tidak
         // dipakai sebagai CWD karena exe/emulator dapat menulis trace/cache ke sana.
         val workDir: File = prefixMgr.privateWorkDir(exe)
@@ -899,6 +917,32 @@ class MainActivity : Activity() {
             return
         }
 
+        // BH-108 (dev): quota absolut 1..4 GiB (filesDir + cacheDir).
+        // OFF = guard batas dimatikan (perilaku lama); aktif = batas total storage app.
+        if (quotaPrefs.enabled) {
+            val quotaBytes = quotaPrefs.quotaBytes
+            val usageNow = appTotalBytes()
+            pushLog("storage quota   : ${quotaPrefs.quotaGb} GiB · terpakai ${usageNow / 1_048_576} MB")
+            if (StorageQuotaPolicy.tripped(usageNow, quotaPrefs.quotaGb)) {
+                running = false
+                dot.setTextColor(err)
+                statusInfo.text = "stopped · quota guard"
+                stopBtn.isEnabled = true
+                stopBtn.alpha = 1f
+                stopBtn.text = "Kembali"
+                pushLog("STORAGE QUOTA: total ${usageNow / 1_048_576} MB >= batas ${quotaBytes / 1_048_576} MB — fork dibatalkan sebelum Start.")
+                showErrorToast("Storage quota (DEV) terlampaui") {
+                    showErrorModal(
+                        "Storage quota · run dibatalkan",
+                        "Batas dev ${quotaPrefs.quotaGb} GiB sudah terlampaui (terpakai ${usageNow / 1_048_576} MB). " +
+                            "Naikkan batas di Settings → DEVELOPER, matikan guard (OFF), atau bersihkan data app lalu coba lagi.",
+                        primaryLabel = "Tutup"
+                    )
+                }
+                return
+            }
+        }
+
         // Timer elapsed + PID live + penjaga pertumbuhan disk (BH-59)
         timerJob = scope.launch {
             while (running) {
@@ -917,6 +961,25 @@ class MainActivity : Activity() {
                             "prefix" to prefix,
                             "cache" to cacheDir,
                             "files" to filesDir,
+                        ).forEach { (label, dir) ->
+                            val bytes = runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }.getOrDefault(0L)
+                            pushLog("  $label: ${bytes / 1_048_576} MB")
+                        }
+                        stopActiveProcess()
+                        break
+                    }
+                }
+                // BH-108 (dev): quota absolut (total filesDir+cacheDir) terpisah dari
+                // guard pertumbuhan +250 MB; aktif hanya bila panel DEVELOPER memilih 1..4 GiB.
+                if (quotaPrefs.enabled) {
+                    val usageNow = appTotalBytes()
+                    if (StorageQuotaPolicy.tripped(usageNow, quotaPrefs.quotaGb)) {
+                        pushLog("STORAGE QUOTA: total ${usageNow / 1_048_576} MB >= batas ${quotaPrefs.quotaBytes / 1_048_576} MB — proses dihentikan")
+                        listOf(
+                            "files" to filesDir,
+                            "cache" to cacheDir,
+                            "work" to File(filesDir, "work"),
+                            "prefix" to prefix,
                         ).forEach { (label, dir) ->
                             val bytes = runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }.getOrDefault(0L)
                             pushLog("  $label: ${bytes / 1_048_576} MB")
@@ -967,6 +1030,22 @@ class MainActivity : Activity() {
                     stopBtn.text = "Kembali"
                 }
                 return@run
+            }
+            // BH-108 (dev): quota absolut setelah ekstraksi aset besar (staging Wine/Box64).
+            if (quotaPrefs.enabled) {
+                val usageAfterStage = appTotalBytes()
+                if (StorageQuotaPolicy.tripped(usageAfterStage, quotaPrefs.quotaGb)) {
+                    pushLog("STORAGE QUOTA: total ${usageAfterStage / 1_048_576} MB >= batas ${quotaPrefs.quotaBytes / 1_048_576} MB setelah staging — fork dibatalkan")
+                    prefixMgr.pruneTransientArtifacts()
+                    withContext(Dispatchers.Main) {
+                        running = false
+                        statusInfo.text = "stopped · quota guard"
+                        stopBtn.isEnabled = true
+                        stopBtn.alpha = 1f
+                        stopBtn.text = "Kembali"
+                    }
+                    return@run
+                }
             }
             // BH-59/BH-105: ukuran dasar pohon volatile diambil SETELAH ekstraksi
             // aset (bukan sebelum), sehingga hanya pertumbuhan saat exe berjalan
@@ -1209,6 +1288,11 @@ class MainActivity : Activity() {
             onImportRequest = { pickLayoutJson() },
             onOpenCheatMode = { showCheatMode() }
         ))
+
+        // BH-108 (dev): section batas storage (OFF / 1..4 GiB) di dalam ScrollView
+        // Settings sehingga seluruh panel dev bisa digulir; tambahan fitur dev
+        // berikutnya ditumpuk di builder StorageQuotaScreen.
+        col.addView(com.onisonge.exestart.ui.StorageQuotaScreen.build(this))
 
         col.addView(header("ABOUT"))
         col.addView(TextView(this).apply {
