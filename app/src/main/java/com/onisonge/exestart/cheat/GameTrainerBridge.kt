@@ -64,8 +64,25 @@ object GameTrainerBridge {
             return sb.toString()
         }
 
-        private fun quote(s: String): String =
-            "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        private fun quote(s: String): String {
+            // BH-103: label/exeName dari input user bisa berisi newline, tab, atau
+            // karakter kontrol; escape lengkap agar tabel cheat tetap JSON valid
+            // saat dibaca ulang (tanpa dependensi org.json).
+            val sb = StringBuilder(s.length + 2)
+            sb.append('"')
+            for (ch in s) {
+                when (ch) {
+                    '\\' -> sb.append("\\\\")
+                    '"' -> sb.append("\\\"")
+                    '\n' -> sb.append("\\n")
+                    '\r' -> sb.append("\\r")
+                    '\t' -> sb.append("\\t")
+                    else -> if (ch.code < 0x20) sb.append("\\u%04x".format(ch.code)) else sb.append(ch)
+                }
+            }
+            sb.append('"')
+            return sb.toString()
+        }
     }
 
     fun tableFile(context: Context, exeName: String): File {
