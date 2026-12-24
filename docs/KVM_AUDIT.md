@@ -64,3 +64,49 @@ Di cloud: pilih instance dengan **nested virtualization enabled** (instance type
 - Tidak ada paket KVM fungsional yang diunduh/dipasang di mesin ini (tidak ada candidate `qemu-kvm`, dan device node mustahil dibuat).
 - Gate lokal tetap dijalankan tanpa emulator: `cargo test`, `test_pe_compat.py`, `:app:testDebugUnitTest`, `:app:assembleDebug`.
 - Buka pekerjaan: uji runtime Box64/Wine tetap menunggu HP arm64 (lihat `HANDOFF.md` checklist perangkat); KVM bukan blocker untuk langkah itu.
+
+## 6. Audit saran pengguna: `krunbox` (teismar/krunbox)
+
+Repo: `https://github.com/teismar/krunbox` (Python 3.10+, Apache-2.0, rilis awal 2026-11, 1 bintang).
+
+| Aspek | Fakta |
+|---|---|
+| Fungsi sebenarnya | Sandbox **microVM Linux** untuk AI agent/skrip tidak tepercaya: Podman + `crun-krun`/`libkrun` + egress firewall (nftables/pasta) + snapshot/diff + console GTK4/Libadwaita |
+| Dependency KVM | Wajib `/dev/kvm` terbaca/terpakai user; `krunbox doctor` mengeceknya lebih dulu; engine `crun-krun` butuh kernel KVM |
+| Dependency lain | `podman`, `crun-krun`, `passt`, desktop GTK4/Libadwaita (mode `krunbox ui`), instalasi via `pipx install .` |
+| Bukan emulator Android/Windows | Image yang tersedia: Debian Bookworm + Node/Python/Reversing; tidak ada image Android arm64/x86 dan tidak menjalankan PE `.exe` lewat Wine/Box64 |
+
+### Kesesuaian dengan ExeStart (mesin sesi ini)
+
+| Prasyarat krunbox | Status mesin ini |
+|---|---|
+| `/dev/kvm` rw | Tidak ada device; CPU tanpa `vmx/svm` → gagal `doctor` |
+| `podman` | Tidak terpasang (dan container tak punya socket/privileged mount) |
+| `crun-krun` / `libkrun` | Tidak terpasang; butuh KVM untuk boot microVM |
+| `passt` | Tidak terpasang |
+| GTK4 display | Headless sandbox tanpa server X/Wayland → `krunbox ui` tak bisa dirender |
+| Sumber daya | 2 vCPU · 3.9 GiB RAM; microVM plus image Debian berat kurang ideal |
+
+Kesimpulan audit: **krunbox layak dipakai di PC Linux fisik ber-VT-x/AMD-V untuk mengisolasi sesi agent, tetapi tidak berguna untuk menguji ExeStart di sini** — ia tidak menjalankan APK Android maupun runtime Wine/Box64 arm64. Tidak dipasang pada sesi ini karena semua prasyarat inti (KVM) mustahil dipenuhi; memasang CLI Python saja tanpa KVM hanya menghasilkan `doctor` gagal tanpa jalur uji.
+
+Bila di PC yang memenuhi syarat: `sudo apt install podman crun passt` (atau paket distro setara), `pipx install git+https://github.com/teismar/krunbox`, lalu `krunbox doctor`. Pengujian ExeStart tetap lewat HP arm64 atau emulator Android KVM (§4.B), bukan krunbox.
+
+## 7. Smoke `hello.exe` di host (tanpa KVM; bukan bukti perangkat)
+
+Pesan host wine64 6.0.3 dipasang untuk mengulang kontrak fixture (sesuai `docs/HELLO_EXE_SMOKE.md`):
+
+```
+WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" WINEPREFIX=$HOME/wine-smoke WINEARCH=win64 \
+/usr/lib/wine/wine64 tests/fixtures/exe/hello.exe
+# Hello from Win32!
+# argv[0]: Z:\...\tests\fixtures\exe\hello.exe
+# rc=0
+```
+
+- `hello.exe` (PE32+ x86-64 console) → output `Hello from Win32!` + `argv[0]`, **exit 0**.
+- `hello32.exe` (PE32 i386) → **exit 123** (paket `wine64` host tanpa dukungan 32-bit; sesuai catatan lama).
+- Catatan jujur: ini Wine **x86_64 Linux host**, bukan Wine/Box64 **AArch64 bionic di APK**; tidak membuktikan jalur perangkat. Nilainya hanya regresi kontrak PE fixture.
+
+## 8. Audit statis APK `with-wine` (unduh artifact CI terbaru)
+
+Artifact `exestart-debug-apk-with-wine` (ID `17774980910`, run `51599266555`, 356 MB zip) diunduh untuk audit isi (execusi tetap mustahil di x86_64 container tanpa Android runtime). Ringkasan isi dibandingkan setelah unduh; daftar kunci: `lib/arm64-v8a/libbox64.so`, `libwine64.so`, `libwineserver.so`, `assets/wine/TIER.txt=loader`, `assets/wine/aarch64-unix/ntdll.so`, dan jumlah entri aset Wine.
