@@ -267,6 +267,15 @@ fn spawn_program(
             // menghasilkan EPIPE alih-alih SIGPIPE dan bisa membingungkan
             // emulator. Kembalikan ke default sebelum execve.
             libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+            // BH-98: matikan core dump di child. Wine/Box64 yang crash berulang
+            // dapat menulis core file ratusan MB–GB ke workdir privat dalam
+            // hitungan detik (penyebab utama storage meledak sebelum guard poll
+            // 1 detik sempat bertindak). RLIMIT_CORE=0 memotong di sumbernya.
+            let core_zero = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            libc::setrlimit(libc::RLIMIT_CORE, &core_zero);
             if let Some(wd) = &workdir_c {
                 // BH-70: catat errno bila chdir ke workdir privat gagal (mis. dir
                 // belum dibuat); execve tetap dicoba dengan CWD warisan.
@@ -851,8 +860,16 @@ fn directory_size_bytes(root: &str, max_depth: u32) -> i64 {
                 }
             } else if file_type.is_file() {
                 total += entry.metadata().map(|m| m.len() as i64).unwrap_or(0);
+            } else if file_type.is_symlink() {
+                // BH-99: symlink ke file (alias Wine/Box64) dihitung ukuran target
+                // agar disk guard tidak buta terhadap file besar melalui symlink.
+                // Symlink direktori tetap dilewati: cegah loop dan double-count.
+                if let Ok(meta) = std::fs::metadata(entry.path()) {
+                    if meta.is_file() {
+                        total += meta.len() as i64;
+                    }
+                }
             }
-            // Symlink dilewati: mencegah loop dan double-count prefix Wine.
         }
     }
     total
