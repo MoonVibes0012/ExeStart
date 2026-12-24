@@ -46,3 +46,9 @@ WINEPREFIX=$HOME/wine-smoke WINEARCH=win64 \
   AArch64 (`libbox64.so` / `libwine64.so`) yang dibangun CI untuk Android.
 - `hello32.exe` (PE32) berada pada jalur Box32 eksperimental (`libbox64-32.so`),
   bukan target utama build `arm64-v8a`.
+
+## Rerun 2026-12-25 (host wine64 6.0.3)
+
+- `hello.exe` → `Hello from Win32!` + `argv[0]`, **exit 0** (konsisten dengan tabel di atas).
+- `hello32.exe` → **exit 123** (paket `wine64` tanpa dukungan 32-bit).
+- Tetap bukan bukti runtime Android (Box64/Wine AArch64 bionic); lihat `docs/KVM_AUDIT.md` §7.

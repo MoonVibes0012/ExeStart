@@ -109,4 +109,18 @@ WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" WINEPREFIX=$HOME/wine-smoke WI
 
 ## 8. Audit statis APK `with-wine` (unduh artifact CI terbaru)
 
-Artifact `exestart-debug-apk-with-wine` (ID `17774980910`, run `51599266555`, 356 MB zip) diunduh untuk audit isi (execusi tetap mustahil di x86_64 container tanpa Android runtime). Ringkasan isi dibandingkan setelah unduh; daftar kunci: `lib/arm64-v8a/libbox64.so`, `libwine64.so`, `libwineserver.so`, `assets/wine/TIER.txt=loader`, `assets/wine/aarch64-unix/ntdll.so`, dan jumlah entri aset Wine.
+Artifact `exestart-debug-apk-with-wine` (ID `17774980910`, run `51599266555` @ `710d531`, zip 357 MB) diunduh; isi `app-debug.apk` 383.284.815 byte. Eksekusi tetap mustahil di x86_64 container tanpa Android runtime dan tanpa KVM, sehingga audit di level isi/biner:
+
+| Entri | Ukuran | Identitas `file` |
+|---|---|---|
+| `lib/arm64-v8a/libbox64.so` | 20.087.928 B | ELF 64-bit LSB PIE, **ARM aarch64**, interpreter `/system/bin/linker64` |
+| `lib/arm64-v8a/libwine64.so` | 20.384 B | ELF 64-bit LSB PIE, ARM aarch64, bionic |
+| `lib/arm64-v8a/libwineserver.so` | 824.296 B | ELF 64-bit LSB PIE, ARM aarch64, bionic |
+| `lib/arm64-v8a/libexestart_jni.so` | 491.960 B | ELF 64-bit LSB shared object, ARM aarch64, stripped |
+| `assets/wine/aarch64-unix/ntdll.so` | 580.232 B | ELF 64-bit LSB shared object, ARM aarch64, not stripped |
+| `assets/wine/TIER.txt` | 7 B | isi: `loader` |
+| aset `assets/wine/**` | — | **1.409 entri** Wine; total 2.306 file dalam APK |
+
+Catatan eksekusi: seluruh native lib adalah **AArch64 bionic** (`/system/bin/linker64`); host ini x86_64 dan tidak menyediakan linker bionic Android. Tidak ada `qemu-user-aarch64` yang bisa menjalankan bionic ELF secara wajar, dan Box64 menerjemahkan x86→ARM, bukan sebaliknya. APK juga butuh framework Android (Activity/SharedPreferences/JNI) yang hanya ada di emulator (butuh KVM, §2) atau HP fisik. Jalur uji tetap: sideload di HP arm64 Android 8+.
+
+Regresi PE di host (§7) membuktikan fixture `hello.exe` valid dan keluar `Hello from Win32!` rc=0, tetapi bukan bukti `libbox64.so`/`libwine64.so` di perangkat.

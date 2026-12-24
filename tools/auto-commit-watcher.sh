@@ -41,7 +41,7 @@ while true; do
   git reset -q -- '*.apk' '*.aab' '*.so' '*.jks' '*.keystore' 2>/dev/null || true
 
   # Tolak commit bila ada string token GitHub yang ikut ter-stage.
-  if git grep -Iq -E 'ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' --cached; then
+  if git grep --cached -Iq -E 'ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'; then
     echo "[auto-commit] DITOLAK: pola token ter-stage — file tidak dikomit. Periksa diff."
     git reset -q
     continue
