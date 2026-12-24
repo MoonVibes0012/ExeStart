@@ -137,7 +137,9 @@ The runtime path was hardened against unbounded disk growth and environment leak
 - **Private per-run CWD** — each launch uses an isolated `filesDir/work/<exe>` directory; previous artifacts are erased before the run.
 - **Environment lockdown** — emulator/Wine variables (`BOX64*`, `BOX86*`, `BOX32*`, `WINE*`), inherited `LD_*`, DBus/Wayland display sockets, and external temp locations are discarded; `HOME`, `TMPDIR`, and `XDG_*` are forced inside the private prefix/workdir.
 - **Trace/DynCache disabled** — `BOX64_DYNACACHE=0`, `LIMIT=32`, dump/trace off; prefixes are recreated clean on every run.
-- **Storage guard** — preflight refuses to fork below 1 GB free space; the iterative native disk guard walks `work`, `prefix`, and `cache` up to depth 12 during the run and clears volatile data on trip or on Stop.
+- **Core dumps disabled (BH-98)** — the forked child sets `RLIMIT_CORE=0` before `execve`; repeated Wine/Box64 crashes cannot write multi-GB `core.*` files between the 1-second disk polls.
+- **Storage guard** — preflight refuses to fork below 1 GB free; a second check after Wine asset staging aborts below 512 MB; the iterative native disk guard walks `work`, `prefix`, and `cache` up to depth 12 (symlink-to-file sizes counted, BH-99) and clears volatile data on trip or on Stop.
+- **Volatile artifact pruning (BH-100)** — `core.*`, `*.log`, `*.trace`, `*.dmp`, and `.box64` remnants are removed before re-staging and on Stop; a stale version marker now wipes the entire staging tree (BH-101) instead of only two subfolders.
 - **Idempotent staging** — large binaries are copied only when missing or changed; stale asset trees are pruned before a version-driven re-extraction.
 
 Privacy and data-handling details are in [`PRIVACY.md`](PRIVACY.md).

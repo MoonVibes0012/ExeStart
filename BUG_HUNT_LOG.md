@@ -99,6 +99,18 @@ Toolchain diinstal di mesin agar gate `testDebugUnitTest` bisa dijalankan tanpa 
 | BH-95 | `VirtualControllerOverlayView.onDraw` | `router.pressedIds()` dipanggil dua kali per frame (gambar + keputusan invalidasi); tiap panggilan membangun ulang `HashSet` dari pointer aktif di jalan render 60 fps | Hasil dibagikan dalam satu local `pressedIds`; keputusan post-invalidasi memakai nilai yang sama | ✅ fixed (Cycle 4 efficiency render) |
 | BH-96 | `WinePrefixMgr.appVersionCode` | `PackageInfo.versionCode` deprecated sejak API 33; marker `.synced` bergantung pada nilai ini dan warning compiler muncul | Pakai `PackageInfoCompat.getLongVersionCode(pkg)` (androidx.core) untuk versi panjang tahan masa depan | ✅ fixed |
 | BH-97 | `app/src/main/AndroidManifest.xml` | Atribut `android:extractNativeLibs="true"` di manifest sumber duplikat dengan `packaging.jniLibs.useLegacyPackaging=true` di `build.gradle.kts`; AGP 8 menyarankan memakai DSL, atribut manifest menimbulkan warning merge | Atribut dihapus dari sumber; perilaku tetap (lib diekstrak di install) dikontrol DSL; manifest final terverifikasi tetap `extractNativeLibs="true"` | ✅ fixed; `processDebugManifest` hijau |
+| BH-98 | `native/rust/src/jni_export.rs` (child `spawn_program`) | Tanpa `RLIMIT_CORE`, Wine/Box64 crash berulang menulis `core.*` ratusan MB–GB ke workdir privat dalam hitungan detik; poll guard 1 dtk kalah cepat — kandidat utama storage meledak 6 GB/90 detik | Child `setrlimit(RLIMIT_CORE, {0,0})` sebelum `execve`; core dump diblokir di sumber (async-signal-safe) | ✅ fixed; 51 Rust test PASS, clippy bersih |
+| BH-99 | `jni_export.rs` (`directory_size_bytes`) | Symlink ke file (alias Wine/Box64) dilewati total; disk guard buta terhadap binary besar lewat symlink | Ukuran symlink→file dihitung; symlink direktori tetap dilewati (anti-loop/double-count) | ✅ fixed |
+| BH-100 | `MainActivity.kt` pasca-staging + `WinePrefixMgr.pruneTransientArtifacts` | Belum ada cek ulang ruang setelah ekstraksi aset; core/log/trace sisa antar-run tidak dibersihkan sebelum staging | Guard 512 MB pasca-`ensureRuntime` membatalkan fork lebih awal; prune `core*`/`*.log`/`*.trace`/`*.dmp`/`.box64` sebelum staging dan saat Stop | ✅ fixed; `testDebugUnitTest` hijau |
+| BH-101 | `WinePrefixMgr.ensureRuntime` (marker `.synced`) | Marker basi hanya membersihkan dua subfolder; DLL/alias Wine lama dari build terdahulu tertinggal dan menumpuk di `filesDir/wine` | Marker basi menghapus seluruh pohon `runtimeDir` sebelum `copyAssetsDir`; bin/loader dibangun ulang dari `nativeLibraryDir` | ✅ fixed |
+
+### Analisis penyebab storage meledak (6 GB / ±90 detik)
+Audit statik seluruh jalur tulis, urutan tersangka utama → sekunder:
+1. **Core dump tak dibatasi (BH-98)** — paling konsisten dengan ledakan cepat: crash loop menulis `core.<pid>` puluhan–ratusan MB sekali tulis, jauh lebih cepat daripada poll guard 1 detik.
+2. **Staging basi menumpuk (BH-101)** — pohon Wine/Box64 lama tidak dibersihkan penuh saat versi berubah.
+3. **Log/trace/cache antar-run (BH-100)** — `*.log`/`*.trace`/`.box64` sisa tidak langsung dibuang; dynacache utama sudah mati (`BOX64_DYNACACHE=0`, BH-62).
+4. Poll guard +250 MB saat run tetap ada, tetapi tidak menghentikan satu file core yang sudah lebih besar dari ambang; ditutup BH-98 di sumbernya.
+Pengukuran perangkat tetap diperlukan untuk proporsi pasti `filesDir/wine`, `filesDir/work/<exe>`, `cacheDir`; breakdown per-direktori sudah dicetak guard saat trip.
 
 ### Ringkasan verifikasi sesi lanjutan
 - `cargo test --all-targets`: 51 passed (lib 44 + gamepad 4 + PE validator 3), 0 failed; `cargo clippy --all-targets -- -D warnings` bersih.

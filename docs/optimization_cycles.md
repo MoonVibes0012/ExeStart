@@ -51,6 +51,10 @@ Fokus: menjalankan gate di mesin (bukan hanya mengandalkan CI), menutup blocker 
 | `PackageInfoCompat.getLongVersionCode` (BH-96) | + | = | + | Hilang warning deprecated; marker staging tahan versi panjang |
 | Zero-warning `compileDebugKotlin` (BH-93/BH-94) | = | = | + | Redundansi `!!` dan variabel/parameter tak terpakai dibersihkan sebelum bertambah fitur |
 | Manifest native-lib dikelola DSL (BH-97) | = | = | + | `extractNativeLibs` tidak lagi ganda di manifest sumber; merge deterministik lewat `useLegacyPackaging=true` |
+| `RLIMIT_CORE=0` di child (BH-98) | ++ | = | ++ | Cegah core dump GB-an dari crash loop; sumber terbesar pertumbuhan disk tak terkontrol |
+| Disk guard menghitung symlink file (BH-99) | + | = | + | Ukuran staging alias tidak lagi lolos dari perhitungan guard |
+| Guard 512 MB pasca-staging + prune volatile (BH-100) | ++ | = | ++ | Fork dibatalkan sebelum emulator menulis; core/log/trace lama dibuang tiap siklus |
+| Wipe penuh staging saat marker basi (BH-101) | + | = | ++ | Tidak ada penumpukan DLL/alias lintas versi di `filesDir/wine` |
 
 ### Catatan ukur Cycle 4
 - Tidak ada benchmark perangkat; keuntungan speed/efficiency berupa penghapusan pekerjaan per-frame dan per-parse, bukan angka mikrodetik.

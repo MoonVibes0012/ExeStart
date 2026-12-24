@@ -288,3 +288,26 @@ Efficiency++ : staging idempoten, cleanup saat Stop, tabel statis. Speed+ : hila
 2. Audit sisanya (ringan): `ui/ControllerSettingsScreen.kt`, `ui/ControllerTestScreen.kt`, `compat/*.c` (arsip, tidak dibuild), `tools/check-arm-compat.sh`.
 3. Uji HP: Box64 `hello.exe` stdout + exit 0; Wine arm64/Hangover smoke tetap eksperimen non-fatal; breakdown disk guard saat trip.
 4. Catatan desain yang sengaja dipertahankan: export legacy `stateTransition`/`stopPid` untuk ABI; `LogCapture.attach(Process)` legacy tak dipakai; Wine experiments non-fatal.
+
+---
+
+# Sesi 2026-12-24 lanjutan 2: investigasi storage meledak (BH-98…BH-101)
+
+## Tujuan
+Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Audit statik seluruh jalur tulis (Rust child env/rlimit, Kotlin staging/cleanup, guard disk) menghasilkan empat fix berjenjang; data log perangkat masih diperlukan untuk proporsi final.
+
+## Fix
+- BH-98 `setrlimit(RLIMIT_CORE, {0,0})` di child sebelum `execve` — blokir core dump crash loop (dugaan penyebab terkuat: satu core file bisa > ambang poll 1 detik).
+- BH-99 `directory_size_bytes` menghitung ukuran symlink→file; symlink direktori tetap dilewati.
+- BH-100 guard 512 MB setelah `ensureRuntime()` (batal fork lebih awal) + `pruneTransientArtifacts()` (core/core.*, *.log, *.trace, *.dmp, .box64) sebelum staging dan saat Stop.
+- BH-101 marker `.synced` basi → seluruh pohon `runtimeDir` dihapus sebelum salin ulang (bukan hanya dua subfolder).
+
+## Gate
+- `cargo test --all-targets` 51 PASS; `clippy -D warnings` bersih; `cargo check --target aarch64-linux-android` bersih.
+- `python3 tests/test_pe_compat.py` 12/12 PASS.
+- `:app:testDebugUnitTest` BUILD SUCCESSFUL; `:app:compileDebugKotlin` bersih (tersisa hanya deprecation `onBackPressed` yang ditunda ke migrasi AppCompatActivity).
+- `:app:assembleDebug` sebelumnya hijau (APK 5,6 MB, apksigner lulus).
+
+## Catatan lingkungan uji sesi ini
+- Sandbox cloud x86_64 **tanpa `/dev/kvm`, tanpa flag vmx/svm, tanpa modul KVM** → tidak ada KVM yang bisa dijalankan di sini; tidak ada rekomendasi nama KVM yang valid tanpa dukungan virtualisasi CPU di host. Uji emulator/APK butuh HP atau mesin dengan VT-x/AMD-V aktif.
+- Sisa di perangkat: ukur `filesDir/wine`, `filesDir/work/<exe>`, `cacheDir` pada trip guard; konfirmasi core dump sudah 0 byte setelah BH-98; jalankan `hello.exe` lewat Box64 dan catat stdout/exit.
