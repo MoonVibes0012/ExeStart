@@ -323,3 +323,11 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 ## Catatan lingkungan uji sesi ini
 - Sandbox cloud x86_64 **tanpa `/dev/kvm`, tanpa flag vmx/svm, tanpa modul KVM** → tidak ada KVM yang bisa dijalankan di sini; tidak ada rekomendasi nama KVM yang valid tanpa dukungan virtualisasi CPU di host. Uji emulator/APK butuh HP atau mesin dengan VT-x/AMD-V aktif.
 - Sisa di perangkat: ukur `filesDir/wine`, `filesDir/work/<exe>`, `cacheDir` pada trip guard; konfirmasi core dump sudah 0 byte setelah BH-98; jalankan `hello.exe` lewat Box64 dan catat stdout/exit.
+
+## Pipeline final sesi ini (head `710d531`)
+- Run `51599266555` (`workflow_dispatch`, `main`) — ketiga job success: unit-test · build-hangover · build-apk.
+- Artifact final: `exestart-debug-apk-with-wine` ID `17774980910` (374.161.126 byte zip); APK `app-debug.apk` 366 MiB, SHA-256 `0f8f6165fa6bb2db2e686cee2faef4bfaba690f4dc3c321a16f42309eac02819`.
+- Isi APK terverifikasi: `lib/arm64-v8a/libbox64.so` 20.087.928 B, `libexestart_jni.so` 491.960 B, `libwine64.so` (loader) 20.384 B, `libwineserver.so` 824.296 B, `assets/wine/TIER.txt=loader`, 1.409 entri aset Wine termasuk `aarch64-unix/ntdll.so` 580.232 B; `apksigner verify` lulus (debug cert), `aapt` `versionCode 6 · 0.2.2-beta.3 · minSdk 26 · targetSdk 35 · arm64-v8a`.
+- Gate lokal terakhir: Rust 51 PASS + clippy `-D warnings` bersih + `cargo check --target aarch64-linux-android` bersih; PE Python 12/12; Kotlin JVM 40/40; `compileDebugKotlin` tanpa warning.
+- Bug fix sesi ini: BH-90…BH-106 (BH-98…BH-101 storage; BH-104 race PID; BH-105 guard I/O; BH-106 validasi PE 2 MiB cap).
+- KVM: host ini tetap tanpa `/dev/kvm`/VMX/SVM, jadi tidak ada nama KVM yang bisa dipasang/dijalankan. Saran bila ingin emulator Android di mesin terpisah: gunakan image Google API arm64/Intel x86_64 dengan **KVM** aktif (cek `/dev/kvm` + `egrep -c '(vmx|svm)' /proc/cpuinfo > 0`); di HP fisik tidak butuh KVM, cukup sideload APK ini.
