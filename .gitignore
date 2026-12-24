@@ -20,3 +20,6 @@ app/.cxx/
 .cxx/
 native/rust/target/
 .cache/
+
+# Local downloaded CI artifacts (never commit)
+dist/
