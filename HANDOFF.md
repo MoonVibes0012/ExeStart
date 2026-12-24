@@ -301,11 +301,13 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - BH-99 `directory_size_bytes` menghitung ukuran symlink→file; symlink direktori tetap dilewati.
 - BH-100 guard 512 MB setelah `ensureRuntime()` (batal fork lebih awal) + `pruneTransientArtifacts()` (core/core.*, *.log, *.trace, *.dmp, .box64) sebelum staging dan saat Stop.
 - BH-101 marker `.synced` basi → seluruh pohon `runtimeDir` dihapus sebelum salin ulang (bukan hanya dua subfolder).
+- BH-102 Remove pada daftar file memakai index path-identity (bukan `idx` yang basi).
+- BH-103 `CheatTable.toJson` meng-escape kontrol/kutip/backslash; +1 test JVM.
 
 ## Gate
 - `cargo test --all-targets` 51 PASS; `clippy -D warnings` bersih; `cargo check --target aarch64-linux-android` bersih.
 - `python3 tests/test_pe_compat.py` 12/12 PASS.
-- `:app:testDebugUnitTest` BUILD SUCCESSFUL; `:app:compileDebugKotlin` bersih (tersisa hanya deprecation `onBackPressed` yang ditunda ke migrasi AppCompatActivity).
+- `:app:testDebugUnitTest` 40/40 PASS; `:app:compileDebugKotlin` bersih (tersisa hanya deprecation `onBackPressed` yang ditunda ke migrasi AppCompatActivity).
 - `:app:assembleDebug` sebelumnya hijau (APK 5,6 MB, apksigner lulus).
 
 ## Smoke fixture hello.exe (host, bukan perangkat)
