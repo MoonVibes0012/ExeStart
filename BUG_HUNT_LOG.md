@@ -123,3 +123,23 @@ Pengukuran perangkat tetap diperlukan untuk proporsi pasti `filesDir/wine`, `fil
 - `./gradlew :app:testDebugUnitTest`: 40 passed, 0 failed, 0 skipped; tidak ada warning `compileDebugKotlin`.
 - `:app:assembleDebug` lokal BUILD SUCCESSFUL (tanpa NDK): APK 5.6 MB, aapt badging `versionCode 6 · 0.2.2-beta.3 · minSdk 26 · targetSdk 35`, `apksigner verify` lulus, `controller_presets.json` terkemas; `.so` native Rust tetap dibangun CI (target aarch64-linux-android).
 - Gerbang berikutnya yang butuh perangkat: smoke `.exe` lewat Box64/Wine tetap menunggu uji HP.
+
+---
+
+## Sesi 2026-12-25: dev storage quota + push otomatis + audit KVM
+
+| ID | Lokasi | Masalah | Fix | Status |
+|---|---|---|---|---|
+| BH-107 | `.github/workflows/android.yml`, `README.md`, `BUILD_GITHUB.md` | Sejak BH-64 pipeline hanya `workflow_dispatch` manual; user meminta trigger push otomatis | Blok `push: branches:[main]` ditambahkan; `workflow_dispatch` dipertahankan untuk run manual; dokumentasi build disinkronkan | ✅ fixed |
+| BH-108 | `dev/StorageQuotaPolicy.kt`, `dev/StorageQuotaPrefs.kt`, `ui/StorageQuotaScreen.kt`, `MainActivity.kt`, test `dev/StorageQuotaPolicyTest.kt` | Tidak ada batas storage configurable untuk uji lonjakan disk; guard lama hanya pertumbuhan +250 MB (volatile) dan pra-syarat free-space 1 GiB | Quota DEV OFF/1/2/3/4 GiB pada total `filesDir + cacheDir`; 3 titik tekan (preflight, pasca-staging, poll 1 dtk); section Settings di dalam ScrollView; 6 unit test JVM; versionCode 7 / `0.2.3-beta.1` | ✅ fixed; 46/46 JVM test PASS |
+| BH-109 | `tools/auto-commit-watcher.sh` | Perubahan file bisa tertahan lokal bila sesi/token berhenti sebelum push manual | Watcher polling debounced (default 5 dtk): `add -A` → commit → push `main`; menolak commit bila pola `ghp_/gho_/github_pat_` ter-stage; remote URL harus polos tanpa token | ✅ tool tersedia |
+| BH-110 | `docs/KVM_AUDIT.md` | Permintaan pasang KVM; sandbox container tanpa flag `vmx/svm`, tanpa `/dev/kvm`, dan `qemu-kvm` candidate none | Audit tertulis: KVM tak bisa diaktifkan di sini; HP arm64 fisik tidak butuh KVM; emulator Android KVM butuh nested-virt di mesin lain; build APK/CI tidak butuh KVM | ✅ documented |
+
+### Verifikasi gate sesi ini
+
+- `python3 tests/test_pe_compat.py`: 12/12 PASS.
+- `cargo test --all-targets`: 51 PASS (Rust tidak berubah sesi ini).
+- `:app:testDebugUnitTest`: **46/46 PASS** (40 lama + 6 BH-108), tanpa error compiler.
+- `:app:assembleDebug` BUILD SUCCESSFUL; `app-debug.apk` 5.6 MB; aapt `versionCode 7 · 0.2.3-beta.1 · minSdk 26 · targetSdk 35`; `apksigner verify` lulus.
+- Audit KVM: 0 flag virtualisasi, `/dev/kvm` absent, `container-other`; lihat `docs/KVM_AUDIT.md`.
+

@@ -331,3 +331,33 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - Gate lokal terakhir: Rust 51 PASS + clippy `-D warnings` bersih + `cargo check --target aarch64-linux-android` bersih; PE Python 12/12; Kotlin JVM 40/40; `compileDebugKotlin` tanpa warning.
 - Bug fix sesi ini: BH-90…BH-106 (BH-98…BH-101 storage; BH-104 race PID; BH-105 guard I/O; BH-106 validasi PE 2 MiB cap).
 - KVM: host ini tetap tanpa `/dev/kvm`/VMX/SVM, jadi tidak ada nama KVM yang bisa dipasang/dijalankan. Saran bila ingin emulator Android di mesin terpisah: gunakan image Google API arm64/Intel x86_64 dengan **KVM** aktif (cek `/dev/kvm` + `egrep -c '(vmx|svm)' /proc/cpuinfo > 0`); di HP fisik tidak butuh KVM, cukup sideload APK ini.
+
+---
+
+# Sesi 2026-12-25: dev storage quota (BH-108) + push trigger auto (BH-107) + watcher (BH-109) + audit KVM (BH-110)
+
+## Lingkungan verifikasi (sesi ini)
+- JDK 17 Temurin `/home/user/tools/jdk17`; Android SDK `/home/user/tools/android-sdk` (platform-35, build-tools 35.0.0, NDK 27.2.12479018); Gradle 8.9 dari cache wrapper; Rust `~/.cargo/bin`.
+- CA gateway TLS lokal diimpor ulang ke truststore JDK 17 agar resolusi plugin AGP dari `dl.google.com` tidak gagal handshake.
+- `local.properties` (gitignored) menunjuk ke SDK; tidak ada token di `.git/config`/berkas terlacak.
+
+## Perubahan utama
+- **BH-107 push trigger auto**: workflow `.github/workflows/android.yml` kini `push: branches:[main]` + `workflow_dispatch`; README/BUILD_GITHUB diperbarui dari kebijakan manual BH-64.
+- **BH-108 dev storage quota**:
+  - `dev/StorageQuotaPolicy.kt` (murni Kotlin, unit-testable) + `dev/StorageQuotaPrefs.kt` (`dev_storage_quota`, key `quota_gib`).
+  - `ui/StorageQuotaScreen.kt`: switch ON/OFF, chip OFF/1/2/3/4 GB, status terpakai/batas, tombol hitung ulang; ditumpuk di Settings (sudah `ScrollView` → bisa digulir; slot fitur dev lanjutan siap).
+  - `MainActivity`: `appTotalBytes()` (filesDir+cacheDir via JNI); tekan quota di preflight, pasca-staging, dan poll guard 1 dtk; breakdown folder saat trip.
+  - `versionCode 7 · 0.2.3-beta.1`; 6 test JVM baru → total 46/46 PASS.
+- **BH-109 watcher**: `tools/auto-commit-watcher.sh` (polling debounced, commit+push `main`, tolak pola token ter-stage, remote URL wajib polos).
+- **BH-110 KVM audit**: `docs/KVM_AUDIT.md` — container tanpa `vmx/svm`/`/dev/kvm`; `qemu-kvm` candidate none; build APK & uji HP tidak butuh KVM; emulator KVM butuh mesin nested-virt.
+
+## Gate
+- Rust: `cargo test --all-targets` 51 PASS; clippy `-D warnings` bersih (kode Rust tidak diubah).
+- PE Python: 12/12 PASS.
+- Kotlin: `:app:testDebugUnitTest` 46/46 PASS; `:app:assembleDebug` BUILD SUCCESSFUL; APK 5.6 MB, `apksigner verify` lulus.
+
+## Langkah berikutnya (user)
+1. Jalankan watcher bila ingin sinkronisasi lokal otomatis: `bash tools/auto-commit-watcher.sh` (butuh kredensial git di credential helper, bukan di repo).
+2. Sideload APK terbaru di HP arm64 Android 8+: Settings → DEVELOPER · STORAGE QUOTA → pilih 1–4 GB atau OFF; uji exe dan amati log `STORAGE QUOTA` / breakdown.
+3. Smoke Box64 `hello.exe` (stdout + exit 0) dan iterasi Wine loader tetap menunggu laporan HP.
+4. **Keamanan**: PAT yang ditempel di chat awal harus dicabut di GitHub Settings → Developer settings → Personal access tokens setelah sesi; token tidak pernah ditulis ke file terlacak.

@@ -12,12 +12,14 @@
   - `controller/` — **rev B virtual controller**:
     - `VirtualControllerMapping.kt` (XInput/DInput keycode kontrak), `VirtualControllerLayout.kt` (data class + JSON parser mini), `TouchRouter.kt`, `ControllerPrefs.kt` (+`PresetCatalog`), `GameControllerBridge.kt` (JNI front), `ControllerRenderer.kt`, `VirtualControllerOverlayView.kt`, `VirtualControllerKnobView.kt`, `VirtualControllerService.kt` (SYSTEM_ALERT_WINDOW overlay).
   - `ui/ControllerSettingsScreen.kt`, `ui/ControllerTestScreen.kt` — UI section + test mode.
+  - `dev/` (BH-108): `StorageQuotaPolicy` murni Kotlin (OFF / 1..4 GiB, tanpa import Android agar diuji JVM) + `StorageQuotaPrefs` (SharedPreferences `dev_storage_quota`); UI `ui/StorageQuotaScreen.kt` (switch + chip quota; ditumpuk di ScrollView Settings, slot fitur dev lanjutan siap).
 - `native/rust/` — **crate Rust rev B** (menggantikan C JNI):
   - `src/{lib,pe_validator,log_parser,state,gamepad_state,jni_export}.rs`; test integrasi `tests/`; bench `examples/pe_bench.rs` (hasil: `docs/RUST_MIGRATION_BENCH.md`).
   - Build: `cargo build --release --target aarch64-linux-android` (linker di `.cargo/config.toml` = `aarch64-linux-android26-clang`, butuh NDK bin di PATH) → copy `libexestart_jni.so` ke `app/src/main/jniLibs/arm64-v8a/`. Di CI otomatis (workflow android.yml).
 - `native/legacy/` — C JNI lama (arsip; tidak di-build sejak rev B).
 - `compat/` — shim posix_spawn bionic <28 (`posix_spawnp_shim.c`) + host test.
 - `tools/build-hangover.sh` — box64 + eksperimen wine non-fatal rev B → `jniLibs/arm64-v8a/` (gitignored).
+- `tools/auto-commit-watcher.sh` (BH-109) — polling debounced commit+push `main`; menolak commit bila pola token ter-stage; remote wajib URL polos (kredensial via credential helper, bukan repo).
 - `assets/controller_presets.json` — preset layout xbox/ps/switch/generic.
 - `docs/` — WINE_ANDROID8_MIGRATION, VIRTUAL_CONTROLLER, ARM_COMPAT_MATRIX, EXE_COMPAT_MATRIX, RUST_MIGRATION_BENCH, dll.
 
@@ -29,3 +31,5 @@
 - Rust build butuh NDK `llvm` bin di PATH — kalau `linker not found`, export PATH dulu.
 - Overlay controller butuh `SYSTEM_ALERT_WINDOW` — minta izin via Settings intent (bukan runtime grant biasa); `TYPE_APPLICATION_OVERLAY` aman di API 26.
 - Angka/glyph asing di akhir file yang baru ditulis ("ec"/"over"/"x") — cek `git diff` sebelum commit (sudah 6× kejadian).
+- Token PAT: jangan pernah ditulis ke `.git/config`, `local.properties`, `.env`, atau berkas terlacak; pakai credential helper di luar repo dan cabut token yang pernah muncul di chat (BH-107/BH-109).
+- KVM tidak tersedia di sandbox (container tanpa `vmx/svm` + `/dev/kvm`); lihat `docs/KVM_AUDIT.md` — uji runtime dilakukan di HP fisik arm64, bukan emulator KVM.
