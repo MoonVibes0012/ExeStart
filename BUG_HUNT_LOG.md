@@ -105,6 +105,8 @@ Toolchain diinstal di mesin agar gate `testDebugUnitTest` bisa dijalankan tanpa 
 | BH-101 | `WinePrefixMgr.ensureRuntime` (marker `.synced`) | Marker basi hanya membersihkan dua subfolder; DLL/alias Wine lama dari build terdahulu tertinggal dan menumpuk di `filesDir/wine` | Marker basi menghapus seluruh pohon `runtimeDir` sebelum `copyAssetsDir`; bin/loader dibangun ulang dari `nativeLibraryDir` | ✅ fixed |
 | BH-102 | `MainActivity.showItemMenu` (Remove pada daftar file) | Hapus memakai `idx` dari `forEachIndexed` yang bisa basi bila daftar berubah sebelum menu diklik; berisiko menghapus file lain | Cari ulang posisi via `absolutePath`; parameter `idx` yang tak terpakai dibuang | ✅ fixed; `compileDebugKotlin` bersih |
 | BH-103 | `GameTrainerBridge.CheatTable.toJson` (fungsi `quote`) | Label/nama exe dari input hanya escape `\` dan `"`; newline/tab/kontrol membuat tabel cheat JSON tidak valid saat dimuat ulang | Escape `\n \r \t`, kontrol `<0x20` sebagai `\uXXXX`, kutip/backslash; +1 test JVM (total 40) | ✅ fixed; `testDebugUnitTest` 40/40 PASS |
+| BH-104 | `ExeStartJni.stopActive` (Rust, `ACTIVE_CHILD_PID`) | Slot pid ditimpa `store(0)` tanpa cek; spawn yang berbarengan saat Stop dapat kehilangan pid proses baru sehingga tombol Stop berikutnya gagal membunuh group | `compare_exchange` hanya saat slot masih berisi pid lama; SIGTERM→SIGKILL tetap ke group `-pid` | ✅ fixed; `cargo test` 51 PASS, clippy bersih |
+| BH-105 | Guard disk `MainActivity` (timer 1 detik) | Walk `filesDir`+`cacheDir` sedalam 12 tiap detik, termasuk pohon statis `filesDir/wine` ±350 MB — I/O sia-sia dan baseline total membingungkan untuk kebocoran volatile | Ukur hanya `work`, `prefix`, `cacheDir`, dan `core*/*.log/*.trace/*.dmp` top-level; pohon wine statis dikecualikan | ✅ fixed; `testDebugUnitTest` 40/40 PASS, `compileDebugKotlin` bersih |
 
 ### Analisis penyebab storage meledak (6 GB / ±90 detik)
 Audit statik seluruh jalur tulis, urutan tersangka utama → sekunder:
@@ -117,6 +119,6 @@ Pengukuran perangkat tetap diperlukan untuk proporsi pasti `filesDir/wine`, `fil
 ### Ringkasan verifikasi sesi lanjutan
 - `cargo test --all-targets`: 51 passed (lib 44 + gamepad 4 + PE validator 3), 0 failed; `cargo clippy --all-targets -- -D warnings` bersih.
 - `python3 tests/test_pe_compat.py`: 12 passed, 0 failed.
-- `./gradlew :app:testDebugUnitTest`: 39 passed, 0 failed, 0 skipped; tidak ada warning `compileDebugKotlin`.
+- `./gradlew :app:testDebugUnitTest`: 40 passed, 0 failed, 0 skipped; tidak ada warning `compileDebugKotlin`.
 - `:app:assembleDebug` lokal BUILD SUCCESSFUL (tanpa NDK): APK 5.6 MB, aapt badging `versionCode 6 · 0.2.2-beta.3 · minSdk 26 · targetSdk 35`, `apksigner verify` lulus, `controller_presets.json` terkemas; `.so` native Rust tetap dibangun CI (target aarch64-linux-android).
 - Gerbang berikutnya yang butuh perangkat: smoke `.exe` lewat Box64/Wine tetap menunggu uji HP.

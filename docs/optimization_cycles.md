@@ -55,7 +55,10 @@ Fokus: menjalankan gate di mesin (bukan hanya mengandalkan CI), menutup blocker 
 | Disk guard menghitung symlink file (BH-99) | + | = | + | Ukuran staging alias tidak lagi lolos dari perhitungan guard |
 | Guard 512 MB pasca-staging + prune volatile (BH-100) | ++ | = | ++ | Fork dibatalkan sebelum emulator menulis; core/log/trace lama dibuang tiap siklus |
 | Wipe penuh staging saat marker basi (BH-101) | + | = | ++ | Tidak ada penumpukan DLL/alias lintas versi di `filesDir/wine` |
+| Remove file by path-identity (BH-102) | ++ | = | = | Index basi dari `forEachIndexed` tidak lagi bisa menghapus entri lain |
+| Escape JSON kontrol di cheat table (BH-103) | ++ | = | + | Tabel dengan label multibaris/tab tetap valid saat dimuat ulang |
+| Guard disk hanya pohon volatile (BH-105) | = | ++ | ++ | Tiap detik tidak lagi menelusuri pohon statis `filesDir/wine` ±350 MB; I/O guard turun drastis |
 
 ### Catatan ukur Cycle 4
-- Tidak ada benchmark perangkat; keuntungan speed/efficiency berupa penghapusan pekerjaan per-frame dan per-parse, bukan angka mikrodetik.
-- Verifikasi objektif yang ada: 51 Rust test + 12 PE Python + 39 JVM Kotlin test hijau, `clippy -D warnings` bersih, dan tidak ada warning Kotlin. Benchmark render overlay di perangkat ditunda sampai smoke Wine/Box64 berjalan.
+- Tidak ada benchmark perangkat; keuntungan speed/efficiency berupa penghapusan pekerjaan per-frame, per-parse, dan per-detik I/O guard, bukan angka mikrodetik.
+- Verifikasi objektif yang ada: 51 Rust test + 12 PE Python + 40 JVM Kotlin test hijau, `clippy -D warnings` bersih, dan tidak ada warning Kotlin. Benchmark render overlay di perangkat ditunda sampai smoke Wine/Box64 berjalan.

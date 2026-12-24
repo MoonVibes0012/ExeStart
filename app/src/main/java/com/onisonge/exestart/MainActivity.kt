@@ -231,12 +231,27 @@ class MainActivity : Activity() {
         return "${bytes / (1024 * 1024)} MB"
     }
 
-    /** BH-61: gabungkan filesDir + cacheDir; Box64/Wine bisa menulis di cacheDir. */
-    private fun appPrivateStorageBytes(): Long {
+    /**
+     * BH-105 (optimasi Level 2): pengukuran guard pertumbuhan hanya pada pohon
+     * VOLATILE (work, prefix, cache, dan core/log/trace/dmp top-level). Pohon
+     * `filesDir/wine` statis ±350 MB setelah staging; menelusurnya tiap 1 detik
+     * membuang I/O dan tidak pernah berubah selama run, sehingga tidak relevan
+     * untuk deteksi kebocoran disk saat exe berjalan.
+     */
+    private fun volatileStorageBytes(): Long {
         var total = 0L
-        listOf(filesDir, cacheDir).forEach { dir ->
+        listOf(File(filesDir, "work"), File(filesDir, "prefix"), cacheDir).forEach { dir ->
             total += runCatching { ExeStartJni.directorySizeBytes(dir.absolutePath, 12) }
                 .getOrDefault(0L)
+        }
+        filesDir.listFiles()?.forEach { f ->
+            if (f.isFile && (
+                        f.name.startsWith("core.") || f.name == "core" ||
+                            f.name.endsWith(".log") || f.name.endsWith(".trace") || f.name.endsWith(".dmp")
+                        )
+            ) {
+                total += f.length()
+            }
         }
         return total
     }
@@ -893,7 +908,7 @@ class MainActivity : Activity() {
                 val pidTxt = if (pid > 0) "PID $pid" else "starting"
                 statusInfo.text = "$pidTxt · %02d:%02d".format(mm, ss)
                 if (diskBaselineBytes > 0L) {
-                    val nowBytes = appPrivateStorageBytes()
+                    val nowBytes = volatileStorageBytes()
                     val growth = nowBytes - diskBaselineBytes
                     if (growth > 262_144_000L) {
                         pushLog("DISK GUARD: tumbuh ${growth / 1_048_576} MB (>250 MB saat run) — proses dihentikan")
@@ -953,10 +968,11 @@ class MainActivity : Activity() {
                 }
                 return@run
             }
-            // BH-59: ukuran dasar diambil SETELAH ekstraksi aset (bukan sebelum),
-            // sehingga hanya pertumbuhan saat exe berjalan yang diawasi guard.
-            diskBaselineBytes = appPrivateStorageBytes()
-            pushLog("disk baseline: ${diskBaselineBytes / 1_048_576} MB (files+cache, guard stop > +250 MB)")
+            // BH-59/BH-105: ukuran dasar pohon volatile diambil SETELAH ekstraksi
+            // aset (bukan sebelum), sehingga hanya pertumbuhan saat exe berjalan
+            // yang diawasi guard; pohon wine statis tidak ikut dihitung tiap detik.
+            diskBaselineBytes = volatileStorageBytes()
+            pushLog("volatile baseline: ${diskBaselineBytes / 1_048_576} MB (work+prefix+cache+core/log, guard stop > +250 MB)")
             listOf(
                 "wine" to File(runtimeDir),
                 "prefix" to prefix,

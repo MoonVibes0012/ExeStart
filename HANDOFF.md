@@ -303,6 +303,8 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - BH-101 marker `.synced` basi → seluruh pohon `runtimeDir` dihapus sebelum salin ulang (bukan hanya dua subfolder).
 - BH-102 Remove pada daftar file memakai index path-identity (bukan `idx` yang basi).
 - BH-103 `CheatTable.toJson` meng-escape kontrol/kutip/backslash; +1 test JVM.
+- BH-104 `stopActive` memakai CAS pada `ACTIVE_CHILD_PID`; Stop tidak menimpa pid spawn baru.
+- BH-105 guard disk hanya menelusuri pohon volatile (`work`/`prefix`/`cacheDir`/core-log top-level); pohon statis `filesDir/wine` ±350 MB tidak di-walk tiap detik.
 
 ## Gate
 - `cargo test --all-targets` 51 PASS; `clippy -D warnings` bersih; `cargo check --target aarch64-linux-android` bersih.

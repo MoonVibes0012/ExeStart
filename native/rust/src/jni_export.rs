@@ -905,17 +905,30 @@ pub extern "system" fn Java_com_onisonge_exestart_ExeStartJni_stopActive(
             return 0;
         }
         let rc = terminate_pid_group(pid, libc::SIGTERM);
+        // BH-104: hanya bersihkan slot bila pid di slot masih milik proses ini.
+        // Spawn baru yang terjadi bersamaan bisa menggantikan ACTIVE_CHILD_PID;
+        // menulis 0 tanpa cek akan menghapus pid proses baru dan membuat tombol
+        // Stop berikutnya tidak menemukan group prosesnya.
+        let clear_if_current = || {
+            ACTIVE_CHILD_PID.compare_exchange(
+                pid,
+                0,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            )
+            .ok();
+        };
         // Tunggu hingga 1 detik; jika masih hidup kirim SIGKILL ke seluruh process group
         for _ in 0..10 {
             let alive = unsafe { libc::kill(-pid, 0) == 0 || libc::kill(pid, 0) == 0 };
             if !alive {
-                ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
+                clear_if_current();
                 return 0;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         let killed = terminate_pid_group(pid, libc::SIGKILL);
-        ACTIVE_CHILD_PID.store(0, Ordering::SeqCst);
+        clear_if_current();
         if killed == 0 || rc == 0 { 0 } else { -1 }
     }))
     .unwrap_or(-1)
