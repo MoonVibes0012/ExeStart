@@ -308,6 +308,13 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - `:app:testDebugUnitTest` BUILD SUCCESSFUL; `:app:compileDebugKotlin` bersih (tersisa hanya deprecation `onBackPressed` yang ditunda ke migrasi AppCompatActivity).
 - `:app:assembleDebug` sebelumnya hijau (APK 5,6 MB, apksigner lulus).
 
+## Smoke fixture hello.exe (host, bukan perangkat)
+- `tests/fixtures/exe/hello.exe` (PE32+ x86-64) dieksekusi dengan `wine64` host 6.0.3:
+  output `Hello from Win32!` + argv[0], exit 0. `hello32.exe` (PE32 i386) exit 123
+  pada paket wine64 tanpa dukungan 32-bit (jalur Box32 eksperimental).
+- Detail perintah/limitasi: `docs/HELLO_EXE_SMOKE.md`. Runtime Android (Box64/Wine
+  AArch64) belum diuji karena sandbox tanpa `/dev/kvm` dan tanpa HP.
+
 ## Catatan lingkungan uji sesi ini
 - Sandbox cloud x86_64 **tanpa `/dev/kvm`, tanpa flag vmx/svm, tanpa modul KVM** → tidak ada KVM yang bisa dijalankan di sini; tidak ada rekomendasi nama KVM yang valid tanpa dukungan virtualisasi CPU di host. Uji emulator/APK butuh HP atau mesin dengan VT-x/AMD-V aktif.
 - Sisa di perangkat: ukur `filesDir/wine`, `filesDir/work/<exe>`, `cacheDir` pada trip guard; konfirmasi core dump sudah 0 byte setelah BH-98; jalankan `hello.exe` lewat Box64 dan catat stdout/exit.

@@ -186,6 +186,7 @@ Privacy and data-handling details are in [`PRIVACY.md`](PRIVACY.md).
 | [docs/HANGOVER_BUILD_AUDIT.md](docs/HANGOVER_BUILD_AUDIT.md) | Native build script audit, upstream pins, and risk register |
 | [docs/ANDROID8_COMPAT.md](docs/ANDROID8_COMPAT.md) | Android 8 (API 26) compatibility audit |
 | [docs/EXE_COMPAT_MATRIX.md](docs/EXE_COMPAT_MATRIX.md) | Executable compatibility observations |
+| [docs/HELLO_EXE_SMOKE.md](docs/HELLO_EXE_SMOKE.md) | `hello.exe` fixture smoke results and device-run checklist |
 | [docs/ARM_COMPAT_MATRIX.md](docs/ARM_COMPAT_MATRIX.md) | ARM64 native library compatibility matrix |
 | [docs/VIRTUAL_CONTROLLER.md](docs/VIRTUAL_CONTROLLER.md) | Controller overlay mapping contract |
 | [docs/RUST_MIGRATION_BENCH.md](docs/RUST_MIGRATION_BENCH.md) | Rust migration scope and benchmarks |

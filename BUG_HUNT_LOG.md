@@ -103,6 +103,7 @@ Toolchain diinstal di mesin agar gate `testDebugUnitTest` bisa dijalankan tanpa 
 | BH-99 | `jni_export.rs` (`directory_size_bytes`) | Symlink ke file (alias Wine/Box64) dilewati total; disk guard buta terhadap binary besar lewat symlink | Ukuran symlink→file dihitung; symlink direktori tetap dilewati (anti-loop/double-count) | ✅ fixed |
 | BH-100 | `MainActivity.kt` pasca-staging + `WinePrefixMgr.pruneTransientArtifacts` | Belum ada cek ulang ruang setelah ekstraksi aset; core/log/trace sisa antar-run tidak dibersihkan sebelum staging | Guard 512 MB pasca-`ensureRuntime` membatalkan fork lebih awal; prune `core*`/`*.log`/`*.trace`/`*.dmp`/`.box64` sebelum staging dan saat Stop | ✅ fixed; `testDebugUnitTest` hijau |
 | BH-101 | `WinePrefixMgr.ensureRuntime` (marker `.synced`) | Marker basi hanya membersihkan dua subfolder; DLL/alias Wine lama dari build terdahulu tertinggal dan menumpuk di `filesDir/wine` | Marker basi menghapus seluruh pohon `runtimeDir` sebelum `copyAssetsDir`; bin/loader dibangun ulang dari `nativeLibraryDir` | ✅ fixed |
+| BH-102 | `MainActivity.showItemMenu` (Remove pada daftar file) | Hapus memakai `idx` dari `forEachIndexed` yang bisa basi bila daftar berubah sebelum menu diklik; berisiko menghapus file lain | Cari ulang posisi via `absolutePath`; parameter `idx` yang tak terpakai dibuang | ✅ fixed; `compileDebugKotlin` bersih |
 
 ### Analisis penyebab storage meledak (6 GB / ±90 detik)
 Audit statik seluruh jalur tulis, urutan tersangka utama → sekunder:
