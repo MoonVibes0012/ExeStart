@@ -157,3 +157,15 @@ Kesimpulan: kedua saran (TakoVM, OpenShell) gagal pada prasyarat container runti
 | TakoVM | Docker daemon + Python 3.10+ | CLI terpasang; `setup` gagal: Docker absent (§9) |
 | OpenShell | Docker/Podman/host virt; package rilis terbaru | Installer gagal amd64 + runtime absent (§10) |
 | Jalur valid tetap | HP arm64 Android 8+ (sideload APK), atau PC ber-KVM untuk emulator Android | Sesuai §4 |
+
+## 12. Audit keempat: `unkernel-rs` (`NJannasch/unkernel-rs`)
+
+| Aspek | Fakta hasil coba |
+|---|---|
+| Fungsi sebenarnya | Host Rust + Wasmtime untuk kernel Linux 7.x yang dikompilasi ke WebAssembly; microVM tanpa Docker/KVM/Node; guest userspace **aarch64 via emulasi Cranelift JIT**; citra Alpine/Debian arm64; fokus script agent/MCP, bukan emulator OS lengkap. |
+| Distribusi | PyPI wheel `unkernel-rs` 0.15.0 terpasang, tetapi hanya entry point `unkernel-mcp` (stdio MCP server) + `_native.abi3.so`; CLI `unkernel-rs exec` adalah binari Cargo (`cargo install unkernel-rs`). |
+| Kelemahan untuk ExeStart | Guest = Linux arm teremulasi di dalam Wasm; tidak ada bionic Android, tidak ada Wine/x86 PE loader, Box64 justru penerjemah x86→ARM dan tidak berperan di sini; CPU-bound (termasuk Wine) jauh lebih lambat dari native. README sendiri menyarankan `/dev/kvm` microVM untuk beban berat. |
+| Status mesin | Tidak butuh `/dev/kvm` (nilai plus dibanding sebelumnya), tapi tetap tidak menyediakan jalur eksekusi APK/PE; instalasi CLI penuh (wasmtime) tidak mengubah kesimpulan uji aplikasi ini. |
+
+Kesimpulan: unkernel-rs berguna untuk sandbox skrip Linux ringan (zera~51 MiB, boot cepat),
+bukan untuk QA ExeStart. Jalur uji tetap HP arm64 fisik atau emulator Android ber-KVM (§4.B).

@@ -12,7 +12,7 @@
   - `controller/` — **rev B virtual controller**:
     - `VirtualControllerMapping.kt` (XInput/DInput keycode kontrak), `VirtualControllerLayout.kt` (data class + JSON parser mini), `TouchRouter.kt`, `ControllerPrefs.kt` (+`PresetCatalog`), `GameControllerBridge.kt` (JNI front), `ControllerRenderer.kt`, `VirtualControllerOverlayView.kt`, `VirtualControllerKnobView.kt`, `VirtualControllerService.kt` (SYSTEM_ALERT_WINDOW overlay).
   - `ui/ControllerSettingsScreen.kt`, `ui/ControllerTestScreen.kt` — UI section + test mode.
-  - `dev/` (BH-108): `StorageQuotaPolicy` murni Kotlin (OFF / 1..4 GiB, tanpa import Android agar diuji JVM) + `StorageQuotaPrefs` (SharedPreferences `dev_storage_quota`); UI `ui/StorageQuotaScreen.kt` (switch + chip quota; ditumpuk di ScrollView Settings, slot fitur dev lanjutan siap).
+  - `dev/` (BH-108/BH-114…117): `StorageQuotaPolicy`+`StorageQuotaPrefs` (OFF/1..4 GiB); `HardwareProfile(.kt)` tier LOW/BALANCED/HIGH; `LinuxCompatTuner` peta env + `filesDir/dev-compat.env`; `LoopGuard` anti-loop lapis 1; `RuntimeClassifier` (.NET/Java/Python/VB/Delphi/MSVC/Native). UI: `ui/StorageQuotaScreen.kt`, `ui/DevOverviewScreen.kt` (kartu read-only di Settings, dalam ScrollView).
 - `native/rust/` — **crate Rust rev B** (menggantikan C JNI):
   - `src/{lib,pe_validator,log_parser,state,gamepad_state,jni_export}.rs`; test integrasi `tests/`; bench `examples/pe_bench.rs` (hasil: `docs/RUST_MIGRATION_BENCH.md`).
   - Build: `cargo build --release --target aarch64-linux-android` (linker di `.cargo/config.toml` = `aarch64-linux-android26-clang`, butuh NDK bin di PATH) → copy `libexestart_jni.so` ke `app/src/main/jniLibs/arm64-v8a/`. Di CI otomatis (workflow android.yml).

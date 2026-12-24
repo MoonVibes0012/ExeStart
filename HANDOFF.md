@@ -372,3 +372,12 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - **TakoVM 0.3.1** (PyPI): CLI terpasang, tapi `tako-vm setup` → `Error: Docker is not installed`; ini executor kode Python ber-Docker, bukan VM KVM/emulator PE. **OpenShell** (NVIDIA): installer v0.1.14 tidak menyediakan paket amd64, dan prasyarat Docker/Podman/host-virt tidak ada; sandbox agent, bukan emulator aplikasi. Detail `docs/KVM_AUDIT.md` §9–§11.
 - Build native lokal: `cargo build --release --target aarch64-linux-android` sukses; `libexestart_jni.so` 491.976 B disalin ke `app/src/main/jniLibs/arm64-v8a/` (gitignored); APK debug lokal 5.9 MB memuat JNI .so. `libbox64.so`/`libwine64.so`/aset Wine tetap dari job `build-hangover` CI (artifact with-wine).
 - Run `101` push-trigger: ketiga job **success**; watcher realtime tetap aktif (`tools/auto-commit-watcher.sh`).
+
+### Sesi lanjutan (BH-114…BH-118)
+- **BH-114 hardware universal**: `HardwareProfilePolicy.tier(cores,ram)` LOW/BALANCED/HIGH + utas/scale; `HardwareProfile.collect(activity)`; kartu `ui/DevOverviewScreen.kt`; log `hardware : …` tiap Run.
+- **BH-115 compat Linux**: `LinuxCompatTuner.environment(...)` tier-aware (WINEPREFIX/TMPDIR/LD_LIBRARY_PATH/MALLOC_ARENA_MAX/BOX64_*/WINEDEBUG/WINEESYNC); `filesDir/dev-compat.env`; konsumsi native Rust jadi follow-up (kontrak file, bukan JNI signature baru).
+- **BH-116 anti-loop lapis 1**: `LoopGuard` normalisasi + ≥8×/40 baris → latch; dipanggil di `pushLog`; timer menghentikan proses; reset tiap Run.
+- **BH-117 runtime scanner**: `RuntimeClassifier.scan(64 KiB)` → .NET/Java/Python belum-native, VB6/Delphi/MSVC/Native didukung; hint non-fatal di pra-fork.
+- Gate: Kotlin **69/69 PASS** (46 + 23 baru); `assembleDebug` sukses; versionCode 8 / `0.2.4-beta.1`.
+- **BH-118 unkernel-rs**: PyPI 0.15.0 terpasang (`unkernel-mcp` stdio); CLI butuh `cargo install`; guest Linux arm emulasi Wasm tanpa bionic/Wine/PE — bukan jalur uji ExeStart; lihat `docs/KVM_AUDIT.md` §12.
+- Follow-up terbuka: (a) Rust `exec_wine/exec_box64` membaca `dev-compat.env`; (b) lapis anti-loop ke-2 (pola exit respawn / CPU-spin); (c) runtime belum-native menampilkan panduan instalasi Mono/JVM/Python di dalam Wine.
