@@ -42,11 +42,11 @@
 | Rust JNI core (`libexestart_jni.so`) | Verified in CI | PE validator, log parser, process control, gamepad queue, memory trainer; `cargo test --all-targets` + `clippy -D warnings` enforced |
 | Box64 runtime (`libbox64.so`) | Packaged in debug APK | Pinned `v0.3.8` (`81c56d7…`), built against NDK `27.2.12479018` for bionic API 26; primary path for PE x86_64 |
 | Wine / Hangover bionic runtime | Experimental · loader staged | Pinned Wine arm64ec `4ddf1ba…` / Hangover `56e385b…`; CI builds `loader/wine` + `wineserver` as AArch64 bionic ELF and packages Unix `.so` assets incl. `ntdll.so`; a full on-device `.exe` smoke run is still pending. Wine experiments are non-fatal and never block the Box64 APK |
-| GitHub Actions | Manual dispatch only (BH-64) | Unit tests, native build, APK assembly; the pipeline runs from **Run workflow** — no automatic push trigger |
+| GitHub Actions | Auto push trigger (BH-107) + manual dispatch | Unit tests, native build, APK assembly; pipeline runs on every push to `main`, and **Run workflow** remains available in the Actions tab |
 
 **Latest hardening cycles** (see [`BUG_HUNT_LOG.md`](BUG_HUNT_LOG.md) and [`docs/optimization_cycles.md`](docs/optimization_cycles.md)):
 
-- **Storage containment (BH-60…BH-63, BH-66, BH-68, BH-71, BH-98…BH-101, BH-105)** — private per-run working directory, DynaCache disabled, prefixed environment lockdown, 1 GB preflight, 512 MB post-staging guard, `RLIMIT_CORE=0`, stale-tree wipe, volatile pruning, and a lightweight guard that measures only volatile directories.
+- **Storage containment (BH-60…BH-63, BH-66, BH-68, BH-71, BH-98…BH-101, BH-105, BH-108)** — private per-run working directory, DynaCache disabled, prefixed environment lockdown, 1 GB preflight, 512 MB post-staging guard, `RLIMIT_CORE=0`, stale-tree wipe, volatile pruning, a lightweight guard that measures only volatile directories, and the optional DEV absolute storage quota (OFF / 1–4 GiB) in Settings → DEVELOPER for surge-testing.
 - **Runtime correctness (BH-65, BH-69, BH-70, BH-73…BH-75, BH-102…BH-104)** — environment lockdown against host `LD_*`/DBus/Wayland leakage, ELF-validity preflight, visible `chdir`/`errno` diagnostics, `err+warn` Wine diagnostics, explicit `WINEARCH=win64`, path-safe file removal, JSON-valid cheat tables, and race-safe active-PID cleanup.
 - **Efficiency Cycle 3–4 (BH-67, BH-68, BH-95, BH-105)** — static anti-cheat needle table, idempotent binary staging, one `pressedIds()` allocation per overlay frame, and exclusion of the static ~350 MB Wine tree from the per-second disk walk.
 
@@ -91,7 +91,7 @@ The app keeps the Android bionic libc rather than bundling a GNU/Linux distribut
 
 ## Build with GitHub Actions (recommended)
 
-> The workflow runs **manually** (`workflow_dispatch`); there is no automatic push trigger (BH-64).
+> The workflow triggers **automatically on every push to `main`** (BH-107, replacing the BH-64 manual-only policy); **Run workflow** in the Actions tab still allows a manual run.
 
 1. Open **Actions → android → Run workflow**, select branch `main`, and run it.
 2. Three jobs execute:
