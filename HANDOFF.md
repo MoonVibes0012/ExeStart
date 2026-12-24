@@ -367,3 +367,8 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - **Smoke host**: `wine64 6.0.3` (x86_64 Linux host, bukan bionic Android) menjalankan `tests/fixtures/exe/hello.exe` → `Hello from Win32!` rc=0; `hello32.exe` rc=123 (tanpa 32-bit). Regresi kontrak PE, bukan bukti perangkat.
 - **Artifact with-wine** `17774980910` (run `51599266555`) diunduh & diaudit statis: `TIER.txt=loader`; `libbox64.so` 20.087.928 B, `libwine64.so` 20.384 B, `libwineserver.so` 824.296 B, `libexestart_jni.so` 491.960 B, `ntdll.so` 580.232 B, 1.409 entri aset Wine; semua ELF AArch64 bionic. Eksekusi tetap menunggu HP arm64 (x86_64 container tak punya linker bionic Android).
 - CI push-trigger run `101` (`945a7c5`): job unit-test **success**; build-hangover non-fatal berjalan lanjut.
+
+### Lanjutan sesi (BH-112/BH-113)
+- **TakoVM 0.3.1** (PyPI): CLI terpasang, tapi `tako-vm setup` → `Error: Docker is not installed`; ini executor kode Python ber-Docker, bukan VM KVM/emulator PE. **OpenShell** (NVIDIA): installer v0.1.14 tidak menyediakan paket amd64, dan prasyarat Docker/Podman/host-virt tidak ada; sandbox agent, bukan emulator aplikasi. Detail `docs/KVM_AUDIT.md` §9–§11.
+- Build native lokal: `cargo build --release --target aarch64-linux-android` sukses; `libexestart_jni.so` 491.976 B disalin ke `app/src/main/jniLibs/arm64-v8a/` (gitignored); APK debug lokal 5.9 MB memuat JNI .so. `libbox64.so`/`libwine64.so`/aset Wine tetap dari job `build-hangover` CI (artifact with-wine).
+- Run `101` push-trigger: ketiga job **success**; watcher realtime tetap aktif (`tools/auto-commit-watcher.sh`).
