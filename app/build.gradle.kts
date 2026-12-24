@@ -39,10 +39,10 @@ android {
         // ekstraksi aset tidak memakai layout lama dari instalasi sebelumnya.
         // BH-72: 5 -> 6 karena BH-68 mengubah staging (prune aset basi +
         // salin idempoten); marker .synced (BH-34) harus memicu ekstraksi ulang.
-        // BH-108: 6 -> 7 dengan section DEVELOPER storage quota; marker .synced
-        // tidak perlu berubah (tidak ada perubahan tata letak aset Wine).
-        versionCode = 7
-        versionName = "0.2.3-beta.1"
+        // BH-114..117: 7 -> 8 dengan profile hardware universal, compat Linux,
+        // anti-loop lapis 1, dan runtime scanner; marker .synced tetap sama.
+        versionCode = 8
+        versionName = "0.2.4-beta.1"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

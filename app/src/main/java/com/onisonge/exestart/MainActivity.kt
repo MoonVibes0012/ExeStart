@@ -19,6 +19,10 @@ import android.widget.*
 import kotlinx.coroutines.*
 import com.onisonge.exestart.dev.StorageQuotaPolicy
 import com.onisonge.exestart.dev.StorageQuotaPrefs
+import com.onisonge.exestart.dev.HardwareProfile
+import com.onisonge.exestart.dev.LinuxCompatTuner
+import com.onisonge.exestart.dev.LoopGuard
+import com.onisonge.exestart.dev.RuntimeClassifier
 import java.io.File
 
 /**
@@ -49,6 +53,8 @@ class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running = false
     private var currentScreen = "home"
+    // BH-116: latch anti-loop lapis 1; di-reset tiap Run baru.
+    @Volatile private var antiLoopTripped = false
     private var runJob: Job? = null
     private var outJob: Job? = null
     private var errJob: Job? = null
@@ -726,6 +732,19 @@ class MainActivity : Activity() {
         // BH-62: folder kerja selalu privat app; folder sumber/Downloads tidak
         // dipakai sebagai CWD karena exe/emulator dapat menulis trace/cache ke sana.
         val workDir: File = prefixMgr.privateWorkDir(exe)
+        // BH-114: profil hardware otomatis (app menyesuaikan device).
+        val hardware = HardwareProfile.collect(this)
+        // BH-115: tuner kompatibilitas Linux/Wine-Box64; kontrak env native.
+        val compatEnv = LinuxCompatTuner.environment(
+            hardware.tier,
+            prefix.absolutePath,
+            workDir.absolutePath,
+            File(workDir, "tmp").absolutePath
+        )
+        LinuxCompatTuner.writeCompatFile(filesDir, compatEnv)
+        // BH-116: anti-loop lapis 1 (baris log berulang → hentikan proses).
+        val loopGuard = LoopGuard()
+        antiLoopTripped = false
         var diskBaselineBytes = 0L
         running = true
         screen.removeAllViews()
@@ -807,6 +826,15 @@ class MainActivity : Activity() {
         val uiLog = ArrayDeque<String>()
         fun pushLog(line: String) {
             logCapture.emit(line)
+            // BH-116: umpan anti-loop lapis 1 pada setiap baris log.
+            val loopDecision = loopGuard.observe(line)
+            if (loopDecision.tripped && !antiLoopTripped) {
+                antiLoopTripped = true
+                logCapture.emit(
+                    "ANTI-LOOP: pola berulang \"${loopDecision.normalized.take(64)}\" " +
+                        "×${loopDecision.repeats} — proses akan dihentikan"
+                )
+            }
             synchronized(uiLog) {
                 uiLog.addLast(line)
                 while (uiLog.size > 200) uiLog.removeFirst()
@@ -943,6 +971,22 @@ class MainActivity : Activity() {
             }
         }
 
+        // BH-117: pindai runtime/bahasa pembawa exe (info non-fatal sebelum fork).
+        val headBuf = ByteArray(65536)
+        val readN = runCatching { exe.inputStream().use { it.read(headBuf) } }.getOrDefault(-1)
+        val exeHead = if (readN > 0) headBuf.copyOf(readN) else ByteArray(0)
+        val runtimeHits = RuntimeClassifier.scan(exeHead)
+        runtimeHits.forEach { h ->
+            pushLog("runtime hint : ${h.family.label} [${h.evidence}]" +
+                if (h.family.supported) "" else " · belum didukung native")
+        }
+        val unsupportedRuntimes = runtimeHits.filter { !it.family.supported }
+        if (unsupportedRuntimes.isNotEmpty()) {
+            pushLog("compat note   : ${unsupportedRuntimes.size} runtime pihak ketiga belum native — hasil di perangkat bisa berbeda")
+        }
+        pushLog("hardware      : ${hardware.summaryLine()}")
+        pushLog("linux compat  : tier=${compatEnv["EXESTART_TIER"]} · dynarec=${compatEnv["BOX64_DYNAREC"]} · box64_log=${compatEnv["BOX64_LOG"]} · wine=${compatEnv["WINEDEBUG"]} · arena_max=${compatEnv["MALLOC_ARENA_MAX"]}")
+
         // Timer elapsed + PID live + penjaga pertumbuhan disk (BH-59)
         timerJob = scope.launch {
             while (running) {
@@ -987,6 +1031,12 @@ class MainActivity : Activity() {
                         stopActiveProcess()
                         break
                     }
+                }
+                // BH-116: latch anti-loop trip dari pushLog → hentikan fork.
+                if (antiLoopTripped) {
+                    pushLog("ANTI-LOOP: guard lapis-1 trip — proses dihentikan")
+                    stopActiveProcess()
+                    break
                 }
                 delay(1000L)
             }
@@ -1293,6 +1343,9 @@ class MainActivity : Activity() {
         // Settings sehingga seluruh panel dev bisa digulir; tambahan fitur dev
         // berikutnya ditumpuk di builder StorageQuotaScreen.
         col.addView(com.onisonge.exestart.ui.StorageQuotaScreen.build(this))
+
+        // BH-114..117: kartu profil hardware, compat Linux, anti-loop, dan runtime hints.
+        col.addView(com.onisonge.exestart.ui.DevOverviewScreen.build(this))
 
         col.addView(header("ABOUT"))
         col.addView(TextView(this).apply {
