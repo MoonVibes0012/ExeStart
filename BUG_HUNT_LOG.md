@@ -145,4 +145,7 @@ Pengukuran perangkat tetap diperlukan untuk proporsi pasti `filesDir/wine`, `fil
 - `:app:testDebugUnitTest`: **46/46 PASS** (40 lama + 6 BH-108), tanpa error compiler.
 - `:app:assembleDebug` BUILD SUCCESSFUL; `app-debug.apk` 5.6 MB; aapt `versionCode 7 · 0.2.3-beta.1 · minSdk 26 · targetSdk 35`; `apksigner verify` lulus.
 - Audit KVM: 0 flag virtualisasi, `/dev/kvm` absent, `container-other`; lihat `docs/KVM_AUDIT.md`.
+- CI push-trigger run `101` (`945a7c5`): ketiga job **success** (unit tests, hangover Wine+Box64, APK debug).
+- Rust release `aarch64-linux-android` lokal: `libexestart_jni.so` 491.976 B; APK debug lokal 5.9 MB sudah memuat JNI .so (tanpa box64/wine).
+- Saran VM lanjutan dicoba & ditolak berbasis prasyarat: krunbox, TakoVM (`setup` → Docker absent), OpenShell (paket amd64 rilis terbaru absent + runtime absent); §6, §9–§11 audit.
 
