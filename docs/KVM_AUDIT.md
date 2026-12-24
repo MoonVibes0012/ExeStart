@@ -124,3 +124,36 @@ Artifact `exestart-debug-apk-with-wine` (ID `17774980910`, run `51599266555` @ `
 Catatan eksekusi: seluruh native lib adalah **AArch64 bionic** (`/system/bin/linker64`); host ini x86_64 dan tidak menyediakan linker bionic Android. Tidak ada `qemu-user-aarch64` yang bisa menjalankan bionic ELF secara wajar, dan Box64 menerjemahkan x86→ARM, bukan sebaliknya. APK juga butuh framework Android (Activity/SharedPreferences/JNI) yang hanya ada di emulator (butuh KVM, §2) atau HP fisik. Jalur uji tetap: sideload di HP arm64 Android 8+.
 
 Regresi PE di host (§7) membuktikan fixture `hello.exe` valid dan keluar `Hello from Win32!` rc=0, tetapi bukan bukti `libbox64.so`/`libwine64.so` di perangkat.
+
+## 9. Audit saran kedua: TakoVM (`Tako-Research/TakoVM`)
+
+| Aspek | Fakta hasil coba |
+|---|---|
+| Fungsi sebenarnya | PyPI `tako-vm` 0.3.1: filesystem aman + antrian eksekusi **kode Python** untuk AI agent; history, retry, idempotency, replays; isolasi tiap job lewat **Docker container** (seccomp), opsional gVisor. Bukan hypervisor KVM, bukan emulator Android/PE/Wine. |
+| Prasyarat resmi | Docker daemon + Python 3.10+ (`tako-vm setup` menarik executor image Docker lalu menjalankan server di `localhost:8000`). |
+| Upaya di mesin ini | `pip install --user "tako-vm[server]"` → CLI terpasang (`tako-vm 0.3.1`). `tako-vm setup` → `Error: Docker is not installed. Install Docker: https://docs.docker.com/get-docker/`; `tako-vm status` → `Cannot connect to http://localhost:8000`. |
+| Status mesin | `docker`/`podman` tidak ada; `/var/run/docker.sock` tidak ada; container tanpa privilege/cgroup yang dibutuhkan dockerd; tetap tanpa `/dev/kvm`. |
+
+Kesimpulan: TakoVM tidak dapat dipakai dan tidak relevan untuk menjalankan ExeStart (tidak ada image Android arm64 dan tidak menjalankan PE `.exe`). Tidak dilanjutkan ke pemasangan Docker (mustahil di sandbox ini dan tidak mengubah jalur uji aplikasi).
+
+## 10. Audit saran ketiga: OpenShell (`ai-openshell/openshell`, NVIDIA)
+
+| Aspek | Fakta hasil coba |
+|---|---|
+| Fungsi sebenarnya | Runtime sandbox untuk agent otonom: gateway + sandbox + policy engine (jaringan/berkas/proses, egress allowlist); bukan emulator aplikasi. |
+| Prasyarat resmi | Linux, macOS Apple Silicon, atau Windows WSL2 **plus Docker, Podman, atau host virtualization**; microVM butuh KVM. |
+| Upaya di mesin ini | `install.sh` v0.1.14 → `error: v0.1.14 publishes no Debian package for amd64; deb and rpm packages are no longer published`; bahkan bila CLI terpasang, tidak ada Docker/Podman dan tidak ada `/dev/kvm` untuk gateway/sandbox. |
+| Kesesuaian ExeStart | Tidak ada jalur untuk APK Android atau Wine/Box64 arm64; berguna untuk mengisolasi sesi agent di desktop Linux ber-KVM/Podman, bukan untuk QA aplikasi ini. |
+
+Kesimpulan: kedua saran (TakoVM, OpenShell) gagal pada prasyarat container runtime/KVM yang sama dengan §1–§2; pekerjaan dilanjutkan pada jalur yang memang bisa dijalankan di mesin ini (build, test, fitur, audit statis).
+
+## 11. Ringkas keputusan uji VM sesi ini
+
+| Kandidat | Butuh | Hasil di sandbox |
+|---|---|---|
+| KVM/QEMU accelerator | `/dev/kvm` + flag `vmx/svm` | Gagal (§1–§2) |
+| `qemu-kvm` apt | package + device KVM | Candidate none; device mustahil (§2) |
+| krunbox | `/dev/kvm`, podman, crun-krun, passt, GTK4 | Gagal semua inti (§6) |
+| TakoVM | Docker daemon + Python 3.10+ | CLI terpasang; `setup` gagal: Docker absent (§9) |
+| OpenShell | Docker/Podman/host virt; package rilis terbaru | Installer gagal amd64 + runtime absent (§10) |
+| Jalur valid tetap | HP arm64 Android 8+ (sideload APK), atau PC ber-KVM untuk emulator Android | Sesuai §4 |
