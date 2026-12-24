@@ -46,11 +46,11 @@
 
 **Latest hardening cycles** (see [`BUG_HUNT_LOG.md`](BUG_HUNT_LOG.md) and [`docs/optimization_cycles.md`](docs/optimization_cycles.md)):
 
-- **Storage containment (BH-60…BH-63, BH-66, BH-68, BH-71)** — private per-run working directory, DynaCache disabled, prefixed environment lockdown, 1 GB preflight check, iterative deep disk guard, automatic volatile cleanup on Stop and between runs.
-- **Runtime correctness (BH-65, BH-69, BH-70, BH-73…BH-75)** — full environment lockdown against host `LD_*`/DBus/Wayland leakage, ELF-validity preflight before fork, visible `chdir`/`errno` diagnostics, `err+warn` Wine diagnostics, and explicit `WINEARCH=win64`.
-- **Efficiency Cycle 3 (BH-67, BH-68)** — static anti-cheat needle table (zero allocation per parse) and idempotent binary staging (the ~20 MB Box64 binary is not re-copied to alias paths on every Start).
+- **Storage containment (BH-60…BH-63, BH-66, BH-68, BH-71, BH-98…BH-101, BH-105)** — private per-run working directory, DynaCache disabled, prefixed environment lockdown, 1 GB preflight, 512 MB post-staging guard, `RLIMIT_CORE=0`, stale-tree wipe, volatile pruning, and a lightweight guard that measures only volatile directories.
+- **Runtime correctness (BH-65, BH-69, BH-70, BH-73…BH-75, BH-102…BH-104)** — environment lockdown against host `LD_*`/DBus/Wayland leakage, ELF-validity preflight, visible `chdir`/`errno` diagnostics, `err+warn` Wine diagnostics, explicit `WINEARCH=win64`, path-safe file removal, JSON-valid cheat tables, and race-safe active-PID cleanup.
+- **Efficiency Cycle 3–4 (BH-67, BH-68, BH-95, BH-105)** — static anti-cheat needle table, idempotent binary staging, one `pressedIds()` allocation per overlay frame, and exclusion of the static ~350 MB Wine tree from the per-second disk walk.
 
-Debug artifacts are published per run as `exestart-debug-apk-no-wine` (stable Box64 path), `exestart-debug-apk-partial-wine` (Unix `.so` assets only, no loader), or `exestart-debug-apk-with-wine` only when a loader/wineserver binary is actually staged. Build logs, per-experiment Wine logs, and the loader error inventory are published as the `hangover-build-log` artifact.
+Debug artifacts are published per run as `exestart-debug-apk-with-wine` (loader/wineserver staged), `exestart-debug-apk-partial-wine` (Unix `.so` assets present but no loader), or `exestart-debug-apk-no-wine` (Box64 path only). Build logs, per-experiment Wine logs, and the loader error inventory are published as the `hangover-build-log` artifact; native libraries as `hangover-native-libs`.
 
 ---
 
@@ -96,7 +96,7 @@ The app keeps the Android bionic libc rather than bundling a GNU/Linux distribut
 1. Open **Actions → android → Run workflow**, select branch `main`, and run it.
 2. Three jobs execute:
    - **unit-test** — JVM unit tests, Rust tests (`cargo test --all-targets`), `clippy -D warnings`, and the PE compatibility script.
-   - **build-native** — pinned Box64 cross-build plus non-fatal Wine/Hangover experiments; cached under `~/.cache/exestart-hangover`.
+   - **build-hangover** — pinned Box64 cross-build plus non-fatal Wine/Hangover experiments; cached under `~/.cache/exestart-hangover`.
    - **build-apk** — downloads native artifacts, stages them, runs `assembleDebug`, and verifies the APK with `aapt`/`apksigner`.
 3. Download the APK artifact from the completed run and sideload it on an arm64 Android 8.0+ device.
 
@@ -138,8 +138,9 @@ The runtime path was hardened against unbounded disk growth and environment leak
 - **Environment lockdown** — emulator/Wine variables (`BOX64*`, `BOX86*`, `BOX32*`, `WINE*`), inherited `LD_*`, DBus/Wayland display sockets, and external temp locations are discarded; `HOME`, `TMPDIR`, and `XDG_*` are forced inside the private prefix/workdir.
 - **Trace/DynCache disabled** — `BOX64_DYNACACHE=0`, `LIMIT=32`, dump/trace off; prefixes are recreated clean on every run.
 - **Core dumps disabled (BH-98)** — the forked child sets `RLIMIT_CORE=0` before `execve`; repeated Wine/Box64 crashes cannot write multi-GB `core.*` files between the 1-second disk polls.
-- **Storage guard** — preflight refuses to fork below 1 GB free; a second check after Wine asset staging aborts below 512 MB; the iterative native disk guard walks `work`, `prefix`, and `cache` up to depth 12 (symlink-to-file sizes counted, BH-99) and clears volatile data on trip or on Stop.
-- **Volatile artifact pruning (BH-100)** — `core.*`, `*.log`, `*.trace`, `*.dmp`, and `.box64` remnants are removed before re-staging and on Stop; a stale version marker now wipes the entire staging tree (BH-101) instead of only two subfolders.
+- **Storage guard (BH-99, BH-100, BH-105)** — preflight refuses to fork below 1 GB free; a second check after Wine asset staging aborts below 512 MB; the runtime guard measures only volatile trees (`work`, `prefix`, `cacheDir`, top-level `core*`/`*.log`/`*.trace`/`*.dmp`) at depth 12, counts symlink-to-file sizes (BH-99), and clears volatile data on trip or on Stop.
+- **Race-safe process stop (BH-104)** — `stopActive` clears the active-PID slot only when it still holds the process being stopped; a concurrent relaunch cannot lose its PID.
+- **Volatile artifact pruning (BH-100)** — `core.*`, `*.log`, `*.trace`, `*.dmp`, and `.box64` remnants are removed before re-staging and on Stop; a stale version marker wipes the entire staging tree (BH-101) instead of only two subfolders.
 - **Idempotent staging** — large binaries are copied only when missing or changed; stale asset trees are pruned before a version-driven re-extraction.
 
 Privacy and data-handling details are in [`PRIVACY.md`](PRIVACY.md).
@@ -225,7 +226,7 @@ ExeStart performs file inspection and process launching on-device. It does not u
 
 The immediate on-device work (recorded in [`HANDOFF.md`](HANDOFF.md)):
 
-1. Launch `tests/fixtures/exe/hello.exe` through the Box64 path and capture the exit code and stdout.
+1. On an arm64 Android device, launch `tests/fixtures/exe/hello.exe` through the Box64 path and capture the exit code and stdout (`Hello from Win32!` expected); the PE fixture already passes a host-Wine smoke run recorded in [`docs/HELLO_EXE_SMOKE.md`](docs/HELLO_EXE_SMOKE.md), but that result does not validate the Android AArch64 runtime.
 2. Verify the staged Wine `ntdll.so` resolution on hardware; record the next missing module if the loader starts.
 3. Confirm the 1 GB preflight and disk-guard breakdown (`work` / `prefix` / `cache` / `files`) on a low-storage device.
 4. Move the Wine tier from `loader` toward an actual `.exe` smoke run; keep Wine experiments non-fatal until hardware evidence exists.
