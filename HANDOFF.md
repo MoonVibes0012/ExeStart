@@ -361,3 +361,9 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 2. Sideload APK terbaru di HP arm64 Android 8+: Settings → DEVELOPER · STORAGE QUOTA → pilih 1–4 GB atau OFF; uji exe dan amati log `STORAGE QUOTA` / breakdown.
 3. Smoke Box64 `hello.exe` (stdout + exit 0) dan iterasi Wine loader tetap menunggu laporan HP.
 4. **Keamanan**: PAT yang ditempel di chat awal harus dicabut di GitHub Settings → Developer settings → Personal access tokens setelah sesi; token tidak pernah ditulis ke file terlacak.
+
+### Tambahan sesi: krunbox audit + smoke host + audit artifact with-wine (BH-111)
+- **krunbox** (`teismar/krunbox`, Python+GTK4, Podman+crun-krun/libkrun microVM): wajib `/dev/kvm` + podman + passt; bukan emulator Android/PE. Di sini semua prasyarat inti gagal → tidak dipasang; detail `docs/KVM_AUDIT.md` §6.
+- **Smoke host**: `wine64 6.0.3` (x86_64 Linux host, bukan bionic Android) menjalankan `tests/fixtures/exe/hello.exe` → `Hello from Win32!` rc=0; `hello32.exe` rc=123 (tanpa 32-bit). Regresi kontrak PE, bukan bukti perangkat.
+- **Artifact with-wine** `17774980910` (run `51599266555`) diunduh & diaudit statis: `TIER.txt=loader`; `libbox64.so` 20.087.928 B, `libwine64.so` 20.384 B, `libwineserver.so` 824.296 B, `libexestart_jni.so` 491.960 B, `ntdll.so` 580.232 B, 1.409 entri aset Wine; semua ELF AArch64 bionic. Eksekusi tetap menunggu HP arm64 (x86_64 container tak punya linker bionic Android).
+- CI push-trigger run `101` (`945a7c5`): job unit-test **success**; build-hangover non-fatal berjalan lanjut.
