@@ -125,6 +125,7 @@ class WinePrefixMgr(private val context: Context) {
      * menumpuk dari run sebelumnya.
      */
     fun cleanVolatileRuntime() {
+        pruneTransientArtifacts()
         prefixDir.deleteRecursively()
         listOf(
             prefixDir,
@@ -150,6 +151,34 @@ class WinePrefixMgr(private val context: Context) {
     }
 
     /**
+     * BH-100: buang artefak volatile besar yang terbentuk saat run gagal/crash:
+     * core dump (`core`, `core.<pid>`), log Wine/Box64, trace, dump `.dmp`, dan
+     * jejak `.box64`. Disebut sebelum staging ulang (ensureRuntime) dan saat
+     * Stop (cleanVolatileRuntime) agar akumulasi antar-run tidak memenuhi disk.
+     */
+    fun pruneTransientArtifacts() {
+        val roots = listOf(runtimeDir, prefixDir, context.filesDir, context.cacheDir)
+        val fixed = listOf(
+            "core", "core.%d", "dump.txt", "wine.log", "box64.log",
+            "box64.trace", "wineserver.log", ".box64"
+        )
+        roots.forEach { root ->
+            if (!root.isDirectory) return@forEach
+            fixed.forEach { name -> runCatching { File(root, name).delete() } }
+            root.listFiles()?.forEach { f ->
+                val drop = f.isFile && (
+                    f.name.startsWith("core.") ||
+                        f.name.endsWith(".log") ||
+                        f.name.endsWith(".trace") ||
+                        f.name.endsWith(".dmp") ||
+                        f.name == ".box64"
+                    )
+                if (drop) runCatching { f.delete() }
+            }
+        }
+    }
+
+    /**
      * BH-32/BH-33: salin isi `assets/wine/` ke `filesDir/wine`, lalu rapikan ke
      * beberapa tata letak yang dicari loader Wine:
      *  - `bin/wine64` + `bin/wineserver`
@@ -162,14 +191,18 @@ class WinePrefixMgr(private val context: Context) {
     @Synchronized
     fun ensureRuntime(): File {
         runtimeDir.mkdirs()
+        // BH-100: buang core/log/trace sisa run lama sebelum menyalin aset baru;
+        // core dump dan log emulator bisa jadi puluhan–ratusan MB tiap crash.
+        pruneTransientArtifacts()
         val marker = File(runtimeDir, ".synced")
         val expectedVersion = appVersionCode()
         if (!marker.exists() || marker.readText().trim() != expectedVersion) {
-            // BH-68: buang pohon aset staging lama sebelum salin ulang; bila hanya
-            // marker yang basi (APK lama di-overwrite), DLL/.so sisa versi lama
-            // tidak tercampur dengan build baru.
-            File(runtimeDir, "aarch64-unix").deleteRecursively()
-            File(runtimeDir, "aarch64-windows").deleteRecursively()
+            // BH-68/BH-101: saat marker basi (versi APK berubah), buang seluruh
+            // pohon staging runtime sebelum salin ulang; BH-68 sebelumnya hanya
+            // membersihkan dua subfolder, DLL/alias layout lama dari build Wine
+            // terdahulu bisa tertinggal dan membengkakkan filesDir. Bin/loader
+            // dibangun ulang dari nativeLibraryDir oleh stageBinaryAndLibraries.
+            runtimeDir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
             copyAssetsDir("wine", runtimeDir)
             marker.writeText(expectedVersion)
         }

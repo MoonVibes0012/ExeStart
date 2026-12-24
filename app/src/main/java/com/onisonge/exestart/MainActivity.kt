@@ -912,7 +912,7 @@ class MainActivity : Activity() {
         }
 
         pushLog("[ExeStart] menjalankan ${exe.name} via ${wineBin.name}...")
-        runJob = scope.launch(Dispatchers.IO) {
+        runJob = scope.launch(Dispatchers.IO) run@{
             val args = splitArgs(argLine)
             // BH-32: ekstrak aset Wine ke filesDir sebelum fork; assets tidak bisa
             // dijadikan WINEDLLPATH langsung oleh loader bionic.
@@ -932,6 +932,23 @@ class MainActivity : Activity() {
             listOf("libwine64.so", "libwine.so", "libwineserver.so", "libbox64.so").forEach { name ->
                 val f = java.io.File(nativeDir, name)
                 if (f.exists()) pushLog("  native/$name : exists=true exec=${f.canExecute()} (${f.length() / 1024} KB)")
+            }
+            // BH-100: cek ulang ruang kosong SETELAH ekstraksi aset (ensureRuntime
+            // menyalin ratusan MB aset Wine). Bila partisi tersisa <512 MB, batalkan
+            // fork dan bersihkan volatile — mencegah emulator mengisi disk sampai
+            // penuh di tengah eksekusi (gejala storage meledak <2 menit).
+            val freeAfterStage = availableAppBytes()
+            if (freeAfterStage in 0L until 536_870_912L) {
+                pushLog("STORAGE GUARD: sisa ${freeAfterStage / 1_048_576} MB setelah staging (<512 MB) — fork dibatalkan")
+                prefixMgr.pruneTransientArtifacts()
+                withContext(Dispatchers.Main) {
+                    running = false
+                    statusInfo.text = "stopped · storage guard"
+                    stopBtn.isEnabled = true
+                    stopBtn.alpha = 1f
+                    stopBtn.text = "Kembali"
+                }
+                return@run
             }
             // BH-59: ukuran dasar diambil SETELAH ekstraksi aset (bukan sebelum),
             // sehingga hanya pertumbuhan saat exe berjalan yang diawasi guard.
