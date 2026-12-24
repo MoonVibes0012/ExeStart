@@ -294,7 +294,7 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, dip(12))
             }
             col.addView(header("FILES · ${pickers.size}"))
-            pickers.forEachIndexed { idx, imp ->
+            pickers.forEach { imp ->
                 val f = imp.file
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -350,7 +350,7 @@ class MainActivity : Activity() {
                     setTextColor(mut); typeface = mono; textSize = 14f
                     gravity = Gravity.CENTER
                     setPadding(dip(8), dip(2), dip(4), dip(2))
-                    setOnClickListener { showItemMenu(it, idx, imp) }
+                    setOnClickListener { showItemMenu(it, imp) }
                 }
                 bottomRow.addView(menuBtn)
                 card.addView(bottomRow)
@@ -388,7 +388,7 @@ class MainActivity : Activity() {
         exitImmersive()
     }
 
-    private fun showItemMenu(anchor: View, idx: Int, imp: ExeFilePicker.ImportResult) {
+    private fun showItemMenu(anchor: View, imp: ExeFilePicker.ImportResult) {
         val pm = PopupMenu(this, anchor)
         pm.menu.add(0, 1, 0, "Config")
         pm.menu.add(0, 2, 1, "Remove")
@@ -396,8 +396,11 @@ class MainActivity : Activity() {
             when (item.itemId) {
                 1 -> if (!running) showConfig(imp)
                 2 -> {
+                    // BH-102: hapus berdasarkan identitas path, bukan `idx` yang
+                    // bisa basi bila daftar berubah antara menu dibuka dan diklik.
                     try { imp.file.delete() } catch (_: Exception) {}
-                    if (idx in pickers.indices) pickers.removeAt(idx)
+                    val pos = pickers.indexOfFirst { it.file.absolutePath == imp.file.absolutePath }
+                    if (pos >= 0) pickers.removeAt(pos)
                     showHome()
                 }
             }
