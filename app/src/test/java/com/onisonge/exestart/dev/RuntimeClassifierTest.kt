@@ -56,4 +56,20 @@ class RuntimeClassifierTest {
         val hits = RuntimeClassifier.scan(big, maxBytes = 65_536)
         assertFalse(hits.any { it.family == RuntimeFamily.PYTHON })
     }
+
+    @Test fun `BH-120 semua runtime tak didukung punya advice non-kosong`() {
+        RuntimeFamily.entries.filter { !it.supported }.forEach { family ->
+            assertTrue("advice kosong untuk ${family.label}", family.advice.isNotBlank())
+        }
+    }
+
+    @Test fun `BH-120 unsupportedAdvice hanya untuk runtime tak didukung`() {
+        val hits = RuntimeClassifier.scan(
+            bytes("MZ", "mscoree.dll jvm.dll python311.dll vcruntime140.dll")
+        )
+        val advice = RuntimeClassifier.unsupportedAdvice(hits)
+        assertEquals(3, advice.size)
+        assertTrue(advice.all { it.contains(":") })
+        assertTrue(advice.none { it.startsWith(RuntimeFamily.MSVC.label) })
+    }
 }

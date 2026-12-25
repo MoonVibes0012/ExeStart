@@ -34,9 +34,10 @@ Menyusun environment konsisten untuk Wine/Box64 di bionic:
 - `LC_ALL=C.UTF-8`, `TZ` dari zona lokal
 - `BOX64_LOG`, `BOX64_DYNAREC`, `BOX64_DYNACACHE=0`, `BOX64_TRACE=0`, `WINEDEBUG`, `WINEESYNC=0`
 
-Peta ditulis ke `filesDir/dev-compat.env` sebagai kontrak yang bisa dibaca dispatch
-native Rust (`exec_wine`/`exec_box64` iterasi berikutnya); di sesi ini knobs juga dicetak
-ke log Run sebagai jejak keputusan.
+Peta ditulis ke `filesDir/dev-compat.env`. Mulai BH-119 dispatch native Rust
+(`exec_wine`/`exec_box64`) membaca file ini sebagai overlay; kunci staging
+aman dilindungi, kunci tunable tier menggantikan default. Di sesi awal knobs
+juga dicetak ke log Run sebagai jejak keputusan.
 
 ## BH-116 — Anti-loop lapis 1 (`dev/LoopGuard.kt`)
 
@@ -63,7 +64,27 @@ Game EXE sering membawa runtime lain. Pemindai ringan pada 64 KiB pertama file:
 Hasil muncul sebagai `runtime hint` di log sebelum fork; runtime belum-native hanya
 memberi peringatan (non-fatal), bukan membatalkan Run.
 
+## BH-119 — Konsumsi `dev-compat.env` di dispatch Rust (`native/rust/src/jni_export.rs`)
+
+- Anchor Wine = `WINEPREFIX`; anchor Box64 = `workDir` (fallback prefix).
+- File dicari dengan menelusur ke atas hingga 8 direktori; `filesDir/dev-compat.env`
+  ditemukan tanpa menambah parameter JNI baru (signature Kotlin tetap kompatibel).
+- Parser baris `KEY=VALUE`; komentar/baris kosong/CRLF dilewati; tidak ada ekspansi shell.
+- 18 kunci staging dilindungi dari overlay (prefix, home/temp, `LD_LIBRARY_PATH`,
+  `WINEDLLPATH`, `WINESERVER`, `PATH`, dynacache/dump/trace, sync Wine).
+- Kunci tunable aman (`BOX64_LOG`, `BOX64_DYNAREC`, `WINEDEBUG`, `MALLOC_ARENA_MAX`,
+  `TZ`, `EXESTART_TIER`, `EXESTART_LOAD_SCALE`) di-upsert menggantikan default native.
+- Test Rust: proteksi kunci, upsert menggantikan entri lama, penemuan file di filesDir.
+
+## BH-120 — Panduan runtime tak didukung (`RuntimeClassifier.unsupportedAdvice`)
+
+`.NET/CLR`, Java/JVM, dan Python melaporkan baris advice non-fatal sebelum fork
+(contoh: “Butuh Mono/.NET runtime di dalam Wine; belum didukung native ExeStart”).
+Supported runtime (Native C, MSVC, VB6, Delphi) tidak menampilkan warning tambahan.
+
 ## Gate
 
-Unit test tambahan: BH-114 5, BH-115 4, BH-116 6, BH-117 8 → total Kotlin **69/69 PASS**.
-`assembleDebug` sukses; kartu UI baru ada di Settings setelah section quota storage.
+Unit test tambahan: BH-114 5, BH-115 4, BH-116 6, BH-117 8, BH-120 2 → total
+Kotlin **71/71 PASS**. Rust lib **47/47 PASS** (3 test BH-119), clippy
+`-D warnings` bersih; `assembleDebug` sukses; kartu UI baru ada di Settings
+setelah section quota storage.

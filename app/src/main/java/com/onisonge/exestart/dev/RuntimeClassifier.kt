@@ -45,6 +45,14 @@ object RuntimeClassifier {
         Pattern(RuntimeFamily.MSVC, listOf("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcrt.dll")),
     )
 
+    /**
+     * BH-120 (dev): baris panduan untuk runtime yang belum didukung native.
+     * Dipakai preflight log dan nanti bisa ditampilkan sebagai kartu DevOverview.
+     */
+    fun unsupportedAdvice(hits: List<RuntimeHit>): List<String> =
+        hits.filter { !it.family.supported }
+            .map { "${it.family.label}: ${it.family.advice}" }
+
     /** Pindai maksimal [maxBytes] pertama; cukup untuk import table + string awal. */
     fun scan(data: ByteArray, maxBytes: Int = 65_536): List<RuntimeHit> {
         val region = data.take(maxBytes).toByteArray()

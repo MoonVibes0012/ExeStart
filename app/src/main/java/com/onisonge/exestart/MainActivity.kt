@@ -983,6 +983,7 @@ class MainActivity : Activity() {
         val unsupportedRuntimes = runtimeHits.filter { !it.family.supported }
         if (unsupportedRuntimes.isNotEmpty()) {
             pushLog("compat note   : ${unsupportedRuntimes.size} runtime pihak ketiga belum native — hasil di perangkat bisa berbeda")
+            RuntimeClassifier.unsupportedAdvice(runtimeHits).forEach { pushLog("  advice       : $it") }
         }
         pushLog("hardware      : ${hardware.summaryLine()}")
         pushLog("linux compat  : tier=${compatEnv["EXESTART_TIER"]} · dynarec=${compatEnv["BOX64_DYNAREC"]} · box64_log=${compatEnv["BOX64_LOG"]} · wine=${compatEnv["WINEDEBUG"]} · arena_max=${compatEnv["MALLOC_ARENA_MAX"]}")

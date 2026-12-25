@@ -380,4 +380,9 @@ Pengguna melaporkan penyimpanan terisi ±6 GB dalam ±90 detik saat uji run. Aud
 - **BH-117 runtime scanner**: `RuntimeClassifier.scan(64 KiB)` → .NET/Java/Python belum-native, VB6/Delphi/MSVC/Native didukung; hint non-fatal di pra-fork.
 - Gate: Kotlin **69/69 PASS** (46 + 23 baru); `assembleDebug` sukses; versionCode 8 / `0.2.4-beta.1`.
 - **BH-118 unkernel-rs**: PyPI 0.15.0 terpasang (`unkernel-mcp` stdio); CLI butuh `cargo install`; guest Linux arm emulasi Wasm tanpa bionic/Wine/PE — bukan jalur uji ExeStart; lihat `docs/KVM_AUDIT.md` §12.
-- Follow-up terbuka: (a) Rust `exec_wine/exec_box64` membaca `dev-compat.env`; (b) lapis anti-loop ke-2 (pola exit respawn / CPU-spin); (c) runtime belum-native menampilkan panduan instalasi Mono/JVM/Python di dalam Wine.
+
+### Sesi lanjutan (BH-119/BH-120)
+- **BH-119 konsumsi native `dev-compat.env`**: `native/rust/src/jni_export.rs` menelusur `dev-compat.env` dari prefix/workdir ke filesDir; parser `KEY=VALUE` (abaikan komentar/blank/CRLF); 18 kunci staging dilindungi (`WINEPREFIX/HOME/TMPDIR/TEMP/TMP/LD_LIBRARY_PATH/WINEDLLPATH/WINESERVER/PATH/BOX64_DYNACACHE/BOX64_DUMP/BOX64_TRACE*/BOX64_DYNAREC_DUMP/WINEESYNC/WINEFSYNC/WINEDLLOVERRIDES`); overlay `upsert` menggantikan default tunable (`BOX64_LOG/DYNAREC`, `WINEDEBUG`, `MALLOC_ARENA_MAX`, `TZ`, `EXESTART_*`) di Wine dan Box64. 3 test Rust baru: parse+proteksi, upsert menggantikan key lama, walk-up menemukan file di filesDir.
+- **BH-120 panduan runtime tak didukung**: `RuntimeClassifier.unsupportedAdvice(hits)`; pra-fork mencetak advice `.NET/Java/Python` ke log; 2 test Kotlin baru.
+- Gate: Kotlin **71/71 PASS**; Rust lib **47/47 PASS**; clippy `-D warnings` bersih; APK debug 6.36 MB, `libexestart_jni.so` 498.648 B (`arm64-v8a`), versionCode 8 / `0.2.4-beta.1`.
+- Follow-up tersisa: (a) anti-loop lapis 2 (pola respawn/exit dan CPU-spin); (b) smoke Box64/Wine `hello.exe` di HP arm64 Android 8+ (container x86_64 tidak punya linker bionic Android); (c) kartu/modal UI untuk advice runtime bila pengguna butuh peringatan selain log.

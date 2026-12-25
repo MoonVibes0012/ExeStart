@@ -366,6 +366,98 @@ unsafe fn dup_fds(stdout_fd: jint, stderr_fd: jint) {
     }
 }
 
+// ---------------- BH-119: dev-compat.env overlay (LinuxCompatTuner) ----------------
+
+/// Kunci staging yang tidak boleh ditimpa file tuner: bila ditimpa, loader
+/// bisa kehilangan path runtime privat, keamanan anti-trace, atau prefix Wine.
+const COMPAT_PROTECTED_KEYS: &[&str] = &[
+    "WINEPREFIX",
+    "WINEARCH",
+    "HOME",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LD_LIBRARY_PATH",
+    "WINEDLLPATH",
+    "WINESERVER",
+    "PATH",
+    "BOX64_DYNACACHE",
+    "BOX64_DUMP",
+    "BOX64_TRACE",
+    "BOX64_TRACE_INIT",
+    "BOX64_DYNAREC_DUMP",
+    "WINEESYNC",
+    "WINEFSYNC",
+    "WINEDLLOVERRIDES",
+];
+
+/// Parsis `KEY=VALUE` satu baris; abaikan komentar, baris kosong, CRLF, dan
+/// kunci staging yang dilindungi. Nilai tidak diexpansi shell.
+fn parse_compat_env(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim_end_matches('\r').trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        if key.is_empty() || COMPAT_PROTECTED_KEYS.contains(&key) {
+            continue;
+        }
+        out.push((key.to_string(), value.trim().to_string()));
+    }
+    out
+}
+
+/// Cari `dev-compat.env` di anchor (prefix/workdir) lalu menelusur ke atas
+/// sampai 8 tingkat; filesDir merupakan induk dari keduanya di produksi.
+fn find_compat_file(anchor: &str) -> Option<std::path::PathBuf> {
+    let start = std::path::Path::new(anchor);
+    let mut cur = start
+        .parent()
+        .unwrap_or(start)
+        .to_path_buf();
+    for _ in 0..8 {
+        let candidate = cur.join("dev-compat.env");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        cur = cur.parent()?.to_path_buf();
+    }
+    None
+}
+
+/// Overlay tuner untuk satu anchor; kosong bila file belum ditulis/terbaca.
+fn compat_overrides(anchor: &str) -> Vec<(String, String)> {
+    let Some(file) = find_compat_file(anchor) else {
+        return Vec::new();
+    };
+    std::fs::read_to_string(file)
+        .map(|text| parse_compat_env(&text))
+        .unwrap_or_default()
+}
+
+/// Hapus entri `KEY=` lama lalu dorong nilai baru; aman bila key belum ada.
+fn upsert_compat_env(env: &mut Vec<std::ffi::CString>, overrides: &[(String, String)]) {
+    use std::ffi::CString;
+    for (key, value) in overrides {
+        env.retain(|entry| {
+            entry
+                .to_str()
+                .ok()
+                .and_then(|s| s.split('=').next())
+                .map(|existing| existing != key.as_str())
+                .unwrap_or(true)
+        });
+        if let Ok(entry) = CString::new(format!("{key}={value}")) {
+            env.push(entry);
+        }
+    }
+}
+
 fn build_wine_env(
     env_strings: &mut Vec<std::ffi::CString>,
     wine_c: &std::ffi::CString,
@@ -513,6 +605,10 @@ fn build_wine_env(
             tmp.push(s);
         }
     }
+    // BH-119: overlay tuner dev-compat.env (tier hardware/verbositas/locale).
+    // Kunci staging aman tidak ikut ditimpa (lihat COMPAT_PROTECTED_KEYS).
+    let compat = compat_overrides(&prefix_str);
+    upsert_compat_env(&mut tmp, &compat);
     env_strings.append(&mut tmp);
 }
 
@@ -605,6 +701,14 @@ fn build_box64_env(
     if let Ok(s) = CString::new("PATH=/system/bin:/vendor/bin:/system/xbin") {
         env_strings.push(s);
     }
+    // BH-119: overlay tuner dev-compat.env; anchor diprioritaskan ke workdir
+    // privat agar tetap ketemu ketika prefix kosong pada fallback Box64.
+    let compat_anchor = workdir_c
+        .as_ref()
+        .map(|c| c.to_string_lossy().into_owned())
+        .unwrap_or_else(|| prefix_c.to_string_lossy().into_owned());
+    let compat = compat_overrides(&compat_anchor);
+    upsert_compat_env(env_strings, &compat);
 }
 
 // ---------------- BH-40: diagnostik ELF sebelum fork ----------------
@@ -1187,5 +1291,66 @@ mod dir_size_tests {
     #[test]
     fn missing_directory_returns_zero() {
         assert_eq!(directory_size_bytes("/exestart/no-such-dir-xyz", 4), 0);
+    }
+}
+
+#[cfg(test)]
+mod compat_env_tests {
+    use super::{find_compat_file, parse_compat_env, upsert_compat_env, COMPAT_PROTECTED_KEYS};
+    use std::ffi::CString;
+    use std::fs;
+
+    #[test]
+    fn parse_skips_comments_blank_crlf_and_protected_keys() {
+        let text = "# comment\nBOX64_LOG=1\r\n\nWINEPREFIX=/locked\nBOX64_DYNAREC=1\nLD_LIBRARY_PATH=/bad\n";
+        let parsed = parse_compat_env(text);
+        assert!(parsed
+            .iter()
+            .any(|(k, v)| k == "BOX64_DYNAREC" && v == "1"));
+        assert!(parsed
+            .iter()
+            .all(|(k, _)| !COMPAT_PROTECTED_KEYS.contains(&k.as_str())));
+        assert!(!parsed.iter().any(|(k, _)| k == "WINEPREFIX"));
+    }
+
+    #[test]
+    fn upsert_replaces_existing_key_and_keeps_others() {
+        let mut env = vec![
+            CString::new("BOX64_LOG=0").unwrap(),
+            CString::new("WINEDEBUG=warn+err").unwrap(),
+        ];
+        upsert_compat_env(&mut env, &[("BOX64_LOG".to_string(), "1".to_string())]);
+        let joined: Vec<String> = env
+            .iter()
+            .map(|c| c.to_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            joined
+                .iter()
+                .filter(|s| s.starts_with("BOX64_LOG="))
+                .count(),
+            1
+        );
+        assert!(joined.contains(&"BOX64_LOG=1".to_string()));
+        assert!(joined.iter().any(|s| s.starts_with("WINEDEBUG=")));
+    }
+
+    #[test]
+    fn find_compat_file_walks_up_to_files_dir() {
+        let root = std::env::temp_dir().join(format!(
+            "exestart-compat-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let files_dir = root.join("files");
+        let prefix = files_dir.join("wine-prefix");
+        fs::create_dir_all(&prefix).unwrap();
+        fs::write(files_dir.join("dev-compat.env"), "BOX64_LOG=1\n").unwrap();
+        let found = find_compat_file(prefix.to_string_lossy().as_ref());
+        assert!(found.is_some());
+        let _ = fs::remove_dir_all(&root);
     }
 }
