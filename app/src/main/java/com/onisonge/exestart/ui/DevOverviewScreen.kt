@@ -7,11 +7,13 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import com.onisonge.exestart.MainActivity
 import com.onisonge.exestart.dev.HardwareProfile
 import com.onisonge.exestart.dev.LinuxCompatTuner
 import com.onisonge.exestart.dev.RuntimeFamily
+import com.onisonge.exestart.dev.RuntimePrefs
 
 /**
  * BH-114..BH-117: ringkasan DEVELOPER kedua di Settings (di bawah quota storage):
@@ -70,6 +72,31 @@ object DevOverviewScreen {
         )
         card.addView(row("linux compat", "tier=${compat["EXESTART_TIER"]} · dynarec=${compat["BOX64_DYNAREC"]} · box64_log=${compat["BOX64_LOG"]} · wine=${compat["WINEDEBUG"]}"))
         card.addView(row("compat file", "filesDir/dev-compat.env (kontrak env native)"))
+
+        val prefixPrefs = RuntimePrefs(activity)
+        val keepPrefixSwitch = Switch(ctx).apply {
+            text = "Simpan WINEPREFIX/save game antar-run"
+            setTextColor(txt)
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            setPadding(0, dip(ctx, 6), 0, dip(ctx, 2))
+            isChecked = prefixPrefs.keepPrefix
+            setOnCheckedChangeListener { _, checked ->
+                prefixPrefs.keepPrefix = checked
+            }
+        }
+        card.addView(keepPrefixSwitch)
+        card.addView(
+            row(
+                "prefix",
+                if (prefixPrefs.keepPrefix) {
+                    "dipertahankan; work/cache/log tetap dibersihkan"
+                } else {
+                    "dibersihkan setelah run; save game di drive_c hilang"
+                },
+                if (prefixPrefs.keepPrefix) ok else warn,
+            ),
+        )
 
         card.addView(row("anti-loop", "lapis 1 · trip bila baris sama ≥8× dalam 40 baris", warn))
 

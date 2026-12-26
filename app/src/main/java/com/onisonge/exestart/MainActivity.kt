@@ -22,6 +22,8 @@ import com.onisonge.exestart.dev.StorageQuotaPrefs
 import com.onisonge.exestart.dev.HardwareProfile
 import com.onisonge.exestart.dev.LinuxCompatTuner
 import com.onisonge.exestart.dev.LoopGuard
+import com.onisonge.exestart.dev.RunResultPolicy
+import com.onisonge.exestart.dev.RuntimePrefs
 import com.onisonge.exestart.dev.RuntimeClassifier
 import java.io.File
 
@@ -1045,7 +1047,7 @@ class MainActivity : Activity() {
 
         pushLog("[ExeStart] menjalankan ${exe.name} via ${wineBin.name}...")
         runJob = scope.launch(Dispatchers.IO) run@{
-            val args = splitArgs(argLine)
+            val args = ArgParser.split(argLine)
             // BH-32: ekstrak aset Wine ke filesDir sebelum fork; assets tidak bisa
             // dijadikan WINEDLLPATH langsung oleh loader bionic.
             val runtimeDir = try {
@@ -1177,9 +1179,11 @@ class MainActivity : Activity() {
             // BH-42: PE x86/x86_64 tidak bisa dieksekusi Wine arm64ec; bila Wine
             // gagal, fallback langsung ke Box64 (emulasi x86 di AArch64).
             val boxBin = prefixMgr.box64Binary()
-            val archX86 = machine == 0x8664 || machine == 0x014C
             var boxHandled = false
-            if (rc != 0 && boxBin != null && archX86 && ExeStartJni.available) {
+            if (
+                ExeStartJni.available &&
+                RunResultPolicy.shouldFallbackToBox64(rc, machine, boxBin != null)
+            ) {
                 pushLog("wine exit $rc — fallback Box64 (${boxBin.name}) untuk PE ${imp?.ext?.archName ?: "x86"}")
                 pushLog("  box64 path: ${boxBin.absolutePath} (exists=${boxBin.exists()}, exec=${boxBin.canExecute()})")
                 if (ExeStartJni.available) {
@@ -1235,8 +1239,15 @@ class MainActivity : Activity() {
                 }
                 pushLog("[ExeStart] selesai (exit $rc)")
                 withContext(Dispatchers.IO) {
-                    prefixMgr.cleanVolatileRuntime()
-                    pushLog("cleanup volatile: work/temp/cache/trace/core dibersihkan")
+                    val keepPrefix = RuntimePrefs(this@MainActivity).keepPrefix
+                    prefixMgr.cleanVolatileRuntime(keepPrefix)
+                    pushLog(
+                        if (keepPrefix) {
+                            "cleanup volatile: work/temp/cache/trace/core dibersihkan; WINEPREFIX dipertahankan"
+                        } else {
+                            "cleanup volatile: work/temp/cache/trace/core dan WINEPREFIX dibersihkan"
+                        },
+                    )
                 }
             }
         }
@@ -1414,27 +1425,6 @@ class MainActivity : Activity() {
     private fun exitImmersive() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-    }
-
-    private fun splitArgs(raw: String): Array<String> {
-        val out = ArrayList<String>()
-        val cur = StringBuilder()
-        var quote: Char? = null
-        var i = 0
-        while (i < raw.length) {
-            val ch = raw[i]
-            when {
-                quote != null && ch == quote -> quote = null
-                quote == null && (ch == '"' || ch == '\'') -> quote = ch
-                quote == null && ch.isWhitespace() -> {
-                    if (cur.isNotEmpty()) { out.add(cur.toString()); cur.setLength(0) }
-                }
-                else -> cur.append(ch)
-            }
-            i++
-        }
-        if (cur.isNotEmpty()) out.add(cur.toString())
-        return out.toTypedArray()
     }
 
     override fun onDestroy() {

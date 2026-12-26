@@ -440,6 +440,13 @@ fn compat_overrides(anchor: &str) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+/// BH-121: Wine runtime selalu dikonfigurasi dari prefix privat dan layout
+/// staging. Jangan mewarisi WINEARCH/WINESERVER/WINEDLLPATH/WINEPATH dari
+/// launcher, shell, atau proses lain yang mungkin memakai UID yang sama.
+fn should_inherit_wine_env(key: &str) -> bool {
+    !key.starts_with("WINE")
+}
+
 /// Hapus entri `KEY=` lama lalu dorong nilai baru; aman bila key belum ada.
 fn upsert_compat_env(env: &mut Vec<std::ffi::CString>, overrides: &[(String, String)]) {
     use std::ffi::CString;
@@ -473,11 +480,11 @@ fn build_wine_env(
 
     let mut tmp: Vec<CString> = std::env::vars()
         .filter(|(k, _)| {
-            k != "WINEPREFIX"
-                && k != "WINEDEBUG"
-                && k != "WINEESYNC"
-                && k != "WINEFSYNC"
-                && k != "WINEDLLOVERRIDES"
+            // BH-121: semua variabel WINE* dari proses induk dibuang. Nilai yang
+            // dibutuhkan (WINEPREFIX, WINEARCH, WINEDEBUG, WINESERVER,
+            // WINEDLLPATH, dll.) ditetapkan eksplisit di bawah agar tidak ada
+            // duplikasi env atau path DLL/prefix dari launcher lain.
+            should_inherit_wine_env(k)
                 && k != "TMPDIR"
                 && k != "TEMP"
                 && k != "TMP"
@@ -1296,9 +1303,22 @@ mod dir_size_tests {
 
 #[cfg(test)]
 mod compat_env_tests {
-    use super::{find_compat_file, parse_compat_env, upsert_compat_env, COMPAT_PROTECTED_KEYS};
+    use super::{
+        find_compat_file, parse_compat_env, should_inherit_wine_env, upsert_compat_env,
+        COMPAT_PROTECTED_KEYS,
+    };
     use std::ffi::CString;
     use std::fs;
+
+    #[test]
+    fn inherited_wine_environment_is_fully_blocked() {
+        assert!(!should_inherit_wine_env("WINEARCH"));
+        assert!(!should_inherit_wine_env("WINESERVER"));
+        assert!(!should_inherit_wine_env("WINEDLLPATH"));
+        assert!(!should_inherit_wine_env("WINEPREFIX"));
+        assert!(should_inherit_wine_env("PATH"));
+        assert!(should_inherit_wine_env("HOME"));
+    }
 
     #[test]
     fn parse_skips_comments_blank_crlf_and_protected_keys() {
