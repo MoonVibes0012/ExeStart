@@ -6,7 +6,7 @@ import org.junit.Test
 class ArgParserTest {
     @Test
     fun splitsQuotedPathsAndPreservesWindowsBackslashes() {
-        val args = ArgParser.split("""C:\Program Files\app.exe --dir "C:\Users\test user" --flag""")
+        val args = ArgParser.split(""" "C:\Program Files\app.exe" --dir "C:\Users\test user" --flag""")
         assertArrayEquals(
             arrayOf(
                 """C:\Program Files\app.exe""",
