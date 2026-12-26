@@ -3,6 +3,7 @@ package com.onisonge.exestart
 import android.content.Context
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
+import java.io.IOException
 
 /** Mengelola WINEPREFIX + pencarian binary Wine/Box64 untuk Android 8+. */
 class WinePrefixMgr(private val context: Context) {
@@ -203,10 +204,19 @@ class WinePrefixMgr(private val context: Context) {
             // terdahulu bisa tertinggal dan membengkakkan filesDir. Bin/loader
             // dibangun ulang dari nativeLibraryDir oleh stageBinaryAndLibraries.
             runtimeDir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
-            copyAssetsDir("wine", runtimeDir)
-            marker.writeText(expectedVersion)
+            val assetsCopied = copyAssetsDir("wine", runtimeDir)
+            if (!assetsCopied) {
+                throw IOException("Gagal menyalin asset Wine; marker sync tidak ditulis")
+            }
         }
         stageBinaryAndLibraries()
+        // BH-121: jangan tandai runtime tersinkron sebelum binary ELF valid dan
+        // staging selesai. Marker lama yang tertulis setelah copy sebagian bisa
+        // membuat run berikutnya melewati pemulihan asset yang hilang.
+        if (!hasValidRuntime()) {
+            throw IOException("Runtime Wine/Box64 tidak valid setelah staging")
+        }
+        marker.writeText(expectedVersion)
         return runtimeDir
     }
 
@@ -366,16 +376,19 @@ class WinePrefixMgr(private val context: Context) {
         } catch (_: Exception) {}
     }
 
-    private fun copyAssetsDir(assetPath: String, destDir: File) {
+    private fun copyAssetsDir(assetPath: String, destDir: File): Boolean {
+        var ok = true
         val children = try { context.assets.list(assetPath) ?: emptyArray() } catch (_: Exception) { emptyArray() }
         if (children.isEmpty()) {
-            try {
+            return try {
                 context.assets.open(assetPath).use { input ->
                     destDir.parentFile?.mkdirs()
                     destDir.outputStream().use { output -> input.copyTo(output) }
                 }
-            } catch (_: Exception) {}
-            return
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
         children.forEach { child ->
             val childAsset = if (assetPath.isEmpty()) child else "$assetPath/$child"
@@ -383,16 +396,19 @@ class WinePrefixMgr(private val context: Context) {
             val grand = try { context.assets.list(childAsset) ?: emptyArray() } catch (_: Exception) { emptyArray() }
             if (grand.isNotEmpty()) {
                 outFile.mkdirs()
-                copyAssetsDir(childAsset, outFile)
+                if (!copyAssetsDir(childAsset, outFile)) ok = false
             } else {
                 outFile.parentFile?.mkdirs()
                 try {
                     context.assets.open(childAsset).use { input ->
                         outFile.outputStream().use { output -> input.copyTo(output) }
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    ok = false
+                }
             }
         }
+        return ok
     }
 
     fun clearPrefix() {

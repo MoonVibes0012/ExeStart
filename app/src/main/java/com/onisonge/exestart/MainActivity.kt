@@ -1046,7 +1046,7 @@ class MainActivity : Activity() {
 
         pushLog("[ExeStart] menjalankan ${exe.name} via ${wineBin.name}...")
         runJob = scope.launch(Dispatchers.IO) run@{
-            val args = splitArgs(argLine)
+            val args = ArgParser.split(argLine)
             // BH-32: ekstrak aset Wine ke filesDir sebelum fork; assets tidak bisa
             // dijadikan WINEDLLPATH langsung oleh loader bionic.
             val runtimeDir = try {
@@ -1417,27 +1417,6 @@ class MainActivity : Activity() {
     private fun exitImmersive() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-    }
-
-    private fun splitArgs(raw: String): Array<String> {
-        val out = ArrayList<String>()
-        val cur = StringBuilder()
-        var quote: Char? = null
-        var i = 0
-        while (i < raw.length) {
-            val ch = raw[i]
-            when {
-                quote != null && ch == quote -> quote = null
-                quote == null && (ch == '"' || ch == '\'') -> quote = ch
-                quote == null && ch.isWhitespace() -> {
-                    if (cur.isNotEmpty()) { out.add(cur.toString()); cur.setLength(0) }
-                }
-                else -> cur.append(ch)
-            }
-            i++
-        }
-        if (cur.isNotEmpty()) out.add(cur.toString())
-        return out.toTypedArray()
     }
 
     override fun onDestroy() {
