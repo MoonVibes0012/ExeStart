@@ -22,6 +22,7 @@ import com.onisonge.exestart.dev.StorageQuotaPrefs
 import com.onisonge.exestart.dev.HardwareProfile
 import com.onisonge.exestart.dev.LinuxCompatTuner
 import com.onisonge.exestart.dev.LoopGuard
+import com.onisonge.exestart.dev.RunResultPolicy
 import com.onisonge.exestart.dev.RuntimeClassifier
 import java.io.File
 
@@ -1177,9 +1178,11 @@ class MainActivity : Activity() {
             // BH-42: PE x86/x86_64 tidak bisa dieksekusi Wine arm64ec; bila Wine
             // gagal, fallback langsung ke Box64 (emulasi x86 di AArch64).
             val boxBin = prefixMgr.box64Binary()
-            val archX86 = machine == 0x8664 || machine == 0x014C
             var boxHandled = false
-            if (rc != 0 && boxBin != null && archX86 && ExeStartJni.available) {
+            if (
+                ExeStartJni.available &&
+                RunResultPolicy.shouldFallbackToBox64(rc, machine, boxBin != null)
+            ) {
                 pushLog("wine exit $rc — fallback Box64 (${boxBin.name}) untuk PE ${imp?.ext?.archName ?: "x86"}")
                 pushLog("  box64 path: ${boxBin.absolutePath} (exists=${boxBin.exists()}, exec=${boxBin.canExecute()})")
                 if (ExeStartJni.available) {
