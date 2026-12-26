@@ -1181,13 +1181,15 @@ class MainActivity : Activity() {
             val boxBin = prefixMgr.box64Binary()
             var boxHandled = false
             if (
+                boxBin != null &&
                 ExeStartJni.available &&
-                RunResultPolicy.shouldFallbackToBox64(rc, machine, boxBin != null)
+                RunResultPolicy.shouldFallbackToBox64(rc, machine, true)
             ) {
-                pushLog("wine exit $rc — fallback Box64 (${boxBin.name}) untuk PE ${imp?.ext?.archName ?: "x86"}")
-                pushLog("  box64 path: ${boxBin.absolutePath} (exists=${boxBin.exists()}, exec=${boxBin.canExecute()})")
+                val box64 = boxBin
+                pushLog("wine exit $rc — fallback Box64 (${box64.name}) untuk PE ${imp?.ext?.archName ?: "x86"}")
+                pushLog("  box64 path: ${box64.absolutePath} (exists=${box64.exists()}, exec=${box64.canExecute()})")
                 if (ExeStartJni.available) {
-                    try { ExeStartJni.wineDiagnose(boxBin.absolutePath).lines().forEach { pushLog(it) } } catch (_: Throwable) {}
+                    try { ExeStartJni.wineDiagnose(box64.absolutePath).lines().forEach { pushLog(it) } } catch (_: Throwable) {}
                 }
                 val bOut = android.os.ParcelFileDescriptor.createPipe()
                 val bErr = android.os.ParcelFileDescriptor.createPipe()
@@ -1213,7 +1215,7 @@ class MainActivity : Activity() {
                 }
                 val boxRc = try {
                     ExeStartJni.execBox64(
-                        boxBin.absolutePath, exe.absolutePath, args,
+                        box64.absolutePath, exe.absolutePath, args,
                         workDir.absolutePath, bOut[1].fd, bErr[1].fd
                     )
                 } finally {

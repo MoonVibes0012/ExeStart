@@ -11,6 +11,7 @@ Log bug hunt + perbaikan lintas fase. Format: `BH-xx · lokasi · masalah · fix
 | BH-123 | `ArgParser.kt` (dulu `MainActivity.splitArgs`) | Parser tidak menangani escape backslash untuk tanda kutip, sehingga path Windows dengan kutipan escaped bisa pecah | Parser baru dengan aturan escape hanya untuk quote yang sama; test path Windows, quote escaped, dan quote tunggal | ✅ fixed |
 | BH-124 | `WinePrefixMgr.kt` | Marker `.synced` ditulis sebelum copy/staging selesai; copy sebagian atau runtime invalid bisa membuat run berikutnya melewati pemulihan | `copyAssetsDir` mengembalikan status; marker ditulis setelah staging dan `hasValidRuntime()`; kegagalan melempar IOException | ✅ fixed |
 | BH-125 | `WinePrefixMgr.kt`, `RuntimePrefs.kt`, `DevOverviewScreen.kt` | Prefix Wine selalu dihapus setelah run, sehingga save game/instalasi di `drive_c` hilang | Opsi opt-in `keep_wine_prefix`; work/cache/log/core tetap dibersihkan; toggle ada di Developer overview | ✅ fixed |
+| BH-126 | `MainActivity.kt`, `.github/workflows/android.yml` (CI run 51979546429) | Kompilasi Kotlin gagal karena `boxBin` bertipe `File?`; job APK juga mencoba download artifact `hangover-native-libs` ketika job Wine di-skip karena unit test gagal | Null check dipindah ke kondisi `if` langsung dan dipakai via `box64` lokal; download/staging native libs dilewati saat job Hangover `skipped`; JDK 17 + Android SDK 35 lokal: compile, 77 unit test, dan assembleDebug lulus | ✅ fixed |
 
 ## Rev A import & CI session (2026-12-21)
 
