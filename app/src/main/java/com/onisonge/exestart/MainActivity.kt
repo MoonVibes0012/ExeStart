@@ -23,6 +23,7 @@ import com.onisonge.exestart.dev.HardwareProfile
 import com.onisonge.exestart.dev.LinuxCompatTuner
 import com.onisonge.exestart.dev.LoopGuard
 import com.onisonge.exestart.dev.RunResultPolicy
+import com.onisonge.exestart.dev.RuntimePrefs
 import com.onisonge.exestart.dev.RuntimeClassifier
 import java.io.File
 
@@ -1238,8 +1239,15 @@ class MainActivity : Activity() {
                 }
                 pushLog("[ExeStart] selesai (exit $rc)")
                 withContext(Dispatchers.IO) {
-                    prefixMgr.cleanVolatileRuntime()
-                    pushLog("cleanup volatile: work/temp/cache/trace/core dibersihkan")
+                    val keepPrefix = RuntimePrefs(this@MainActivity).keepPrefix
+                    prefixMgr.cleanVolatileRuntime(keepPrefix)
+                    pushLog(
+                        if (keepPrefix) {
+                            "cleanup volatile: work/temp/cache/trace/core dibersihkan; WINEPREFIX dipertahankan"
+                        } else {
+                            "cleanup volatile: work/temp/cache/trace/core dan WINEPREFIX dibersihkan"
+                        },
+                    )
                 }
             }
         }

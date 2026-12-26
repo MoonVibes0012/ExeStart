@@ -125,20 +125,36 @@ class WinePrefixMgr(private val context: Context) {
      * hanya ada di `filesDir/wine`; prefix, cache, work, dan trace tidak boleh
      * menumpuk dari run sebelumnya.
      */
-    fun cleanVolatileRuntime() {
+    fun cleanVolatileRuntime(keepPrefix: Boolean = false) {
         pruneTransientArtifacts()
-        prefixDir.deleteRecursively()
-        listOf(
-            prefixDir,
-            File(prefixDir, "drive_c/windows/temp"),
-            File(prefixDir, "tmp"),
-            File(prefixDir, "cache"),
-            File(prefixDir, "xdg-data"),
-            File(context.filesDir, "work"),
-            context.cacheDir,
-        ).forEach { root ->
+        if (!keepPrefix) {
+            prefixDir.deleteRecursively()
+        }
+        val cleanRoots = if (keepPrefix) {
+            listOf(
+                File(prefixDir, "tmp"),
+                File(prefixDir, "cache"),
+                File(prefixDir, "xdg-data"),
+                File(context.filesDir, "work"),
+                context.cacheDir,
+            )
+        } else {
+            listOf(
+                prefixDir,
+                File(prefixDir, "drive_c/windows/temp"),
+                File(prefixDir, "tmp"),
+                File(prefixDir, "cache"),
+                File(prefixDir, "xdg-data"),
+                File(context.filesDir, "work"),
+                context.cacheDir,
+            )
+        }
+        cleanRoots.forEach { root ->
             root.listFiles()?.forEach { it.deleteRecursively() }
             root.mkdirs()
+        }
+        if (!keepPrefix) {
+            ensurePrefix()
         }
         listOf(
             "box64.trace", "box64.log", "wine.log", "wineserver.log",
