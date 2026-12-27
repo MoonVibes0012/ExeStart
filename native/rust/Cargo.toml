@@ -9,6 +9,10 @@ license = "LGPL-2.1"
 name = "exestart_jni"
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "exestart-cli"
+path = "src/bin/exestart-cli.rs"
+
 [dependencies]
 jni = "0.21"
 libc = "0.2"

@@ -124,7 +124,12 @@ tools/build-hangover.sh
 
 # 5. Architecture sanity check on packaged .so files
 bash tools/check-arm-compat.sh app/src/main/jniLibs/arm64-v8a
+
+# 6. Compact Linux host CLI (no Android SDK/NDK required)
+bash tools/build-linux-native.sh
 ```
+
+The Linux CLI is a host-side validation/log/launch helper, not a full desktop port. See [`docs/LINUX_NATIVE.md`](docs/LINUX_NATIVE.md) for scope and usage.
 
 Native binaries under `app/src/main/jniLibs/` and Wine assets under `app/src/main/assets/wine/` are build outputs, not committed to git; see [`FILE_SIZE_POLICY.md`](FILE_SIZE_POLICY.md).
 
@@ -158,6 +163,8 @@ Privacy and data-handling details are in [`PRIVACY.md`](PRIVACY.md).
 - A click-through Wine desktop environment; ExeStart launches individual executables through a native bridge.
 
 **Failure policy:** an unsupported PE format is rejected at import; a missing or invalid native runtime produces a visible no-runtime status and exit code before any process is forked.
+
+The optional Linux CLI uses system Wine for PE files and direct execution for native ELF files. Box64 is not a PE loader; it only supports compatible Linux ELF emulation. The nonkernel live-runtime smoke test verifies a disposable Linux AArch64 guest, but it does not provide Android/Bionic or Windows PE compatibility.
 
 ---
 

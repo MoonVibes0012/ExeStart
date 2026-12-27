@@ -48,6 +48,18 @@ jobs:
       - name: PE compat tests (python)
         run: python3 tests/test_pe_compat.py
 
+      - name: Build compact Linux native CLI
+        run: bash tools/build-linux-native.sh
+
+      - name: Upload Linux native CLI package
+        uses: actions/upload-artifact@v4
+        with:
+          name: exestart-linux-cli
+          path: |
+            dist/exestart-linux-*.tar.gz
+            dist/exestart-linux-*.tar.gz.sha256
+          if-no-files-found: error
+
       # GitHub ubuntu-latest sudah punya Android SDK preinstalled ($ANDROID_HOME).
       # android-actions/setup-android@v3 gagal (lisensi preview + package 'tools') — dihindari.
       # NDK TIDAK diperlukan di job ini sejak rev B (JNI = Rust cdylib, tanpa CMake).
