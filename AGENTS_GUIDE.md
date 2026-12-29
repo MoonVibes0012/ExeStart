@@ -33,3 +33,10 @@
 - Angka/glyph asing di akhir file yang baru ditulis ("ec"/"over"/"x") — cek `git diff` sebelum commit (sudah 6× kejadian).
 - Token PAT: jangan pernah ditulis ke `.git/config`, `local.properties`, `.env`, atau berkas terlacak; pakai credential helper di luar repo dan cabut token yang pernah muncul di chat (BH-107/BH-109).
 - KVM tidak tersedia di sandbox (container tanpa `vmx/svm` + `/dev/kvm`); lihat `docs/KVM_AUDIT.md` — uji runtime dilakukan di HP fisik arm64, bukan emulator KVM.
+
+## Dokumen pendamping
+
+- `KNOWLEDGE_GRAPH.md` — peta komponen, edge, ADR, dan batas (snapshot 29 Des 2026).
+- `RENCANA.md` — protokol eksekusi: Definition of Ready/Done, matriks tes, error handling, register bug.
+- `HEMAT_TOKEN.md` — aturan output agent yang hemat token tanpa mengorbankan kualitas.
+- `DESAIN_UI.md` — token, hierarki, state, dan checklist tampilan layar.
